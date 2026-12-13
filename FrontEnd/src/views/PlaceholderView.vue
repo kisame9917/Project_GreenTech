@@ -16,7 +16,7 @@ defineProps({
     <div class="gt-placeholder-icon mb-3">
       <i class="bi" :class="icon" aria-hidden="true" />
     </div>
-    <h1 class="h5 fw-bold mb-1 text-dark">{{ title }}</h1>
+    <h1 class="h5 fw-bold mb-1" style="color: var(--gt-brand-700)">{{ title }}</h1>
     <p class="small text-muted mb-0">
       Nội dung trang <strong>{{ title }}</strong> sẽ được thiết kế ở bước tiếp theo.
     </p>

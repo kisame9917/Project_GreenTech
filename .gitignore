@@ -1,0 +1,11 @@
+# AI Agent & Plugin configurations (local / personal)
+.agent/
+.agents/
+.gemini/
+.aiassistant/
+.context-mode/
+docs/plans/
+
+# IDE configurations
+.vscode/
+.idea/
