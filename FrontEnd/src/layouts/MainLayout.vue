@@ -65,8 +65,11 @@ onBeforeUnmount(() => {
       />
 
       <main class="gt-main">
-        <RouterView />
+        <RouterView v-slot="{ Component }">
+          <component :is="Component" :key="route.path" />
+        </RouterView>
       </main>
     </div>
   </div>
 </template>
+

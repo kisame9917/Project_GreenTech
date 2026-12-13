@@ -1,6 +1,9 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import MainLayout from '../layouts/MainLayout.vue'
 import PlaceholderView from '../views/PlaceholderView.vue'
+import PeopleListView from '../views/people/PeopleListView.vue'
+import ProjectsView from '../views/projects/ProjectsView.vue'
+import FactoriesView from '../views/factories/FactoriesView.vue'
 
 const routes = [
   {
@@ -23,32 +26,32 @@ const routes = [
       {
         path: 'candidates',
         name: 'candidates',
-        component: PlaceholderView,
-        props: { title: 'Ứng viên', icon: 'bi-person-badge' },
+        component: PeopleListView,
+        props: { title: 'Ứng viên' },
       },
       {
         path: 'workers',
         name: 'workers',
-        component: PlaceholderView,
-        props: { title: 'Công nhân', icon: 'bi-people' },
+        component: PeopleListView,
+        props: { title: 'Công nhân' },
       },
       {
         path: 'candidate-projects',
         name: 'candidate-projects',
-        component: PlaceholderView,
-        props: { title: 'Dự án ứng viên', icon: 'bi-folder2-open' },
+        component: ProjectsView,
+        props: { title: 'Dự án ứng viên', projectType: 'candidate' },
       },
       {
         path: 'worker-projects',
         name: 'worker-projects',
-        component: PlaceholderView,
-        props: { title: 'Dự án công nhân', icon: 'bi-briefcase' },
+        component: ProjectsView,
+        props: { title: 'Dự án công nhân', projectType: 'worker' },
       },
       {
         path: 'factories',
         name: 'factories',
-        component: PlaceholderView,
-        props: { title: 'Nhà máy', icon: 'bi-building' },
+        component: FactoriesView,
+        props: { title: 'Nhà máy' },
       },
     ],
   },
