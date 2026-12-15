@@ -1,6 +1,8 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import MainLayout from '../layouts/MainLayout.vue'
 import PlaceholderView from '../views/PlaceholderView.vue'
+import DashboardView from '../views/dashboard/DashboardView.vue'
+import ReportsView from '../views/reports/ReportsView.vue'
 import PeopleListView from '../views/people/PeopleListView.vue'
 import ProjectsView from '../views/projects/ProjectsView.vue'
 import FactoriesView from '../views/factories/FactoriesView.vue'
@@ -14,14 +16,14 @@ const routes = [
       {
         path: 'dashboard',
         name: 'dashboard',
-        component: PlaceholderView,
-        props: { title: 'Dashboard', icon: 'bi-house-door' },
+        component: DashboardView,
+        props: { title: 'Dashboard' },
       },
       {
         path: 'reports',
         name: 'reports',
-        component: PlaceholderView,
-        props: { title: 'Thống kê', icon: 'bi-bar-chart-line' },
+        component: ReportsView,
+        props: { title: 'Thống kê' },
       },
       {
         path: 'candidates',
