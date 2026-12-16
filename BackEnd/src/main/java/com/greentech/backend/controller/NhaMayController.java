@@ -1,0 +1,59 @@
+package com.greentech.backend.controller;
+
+import com.greentech.backend.entity.NhaMay;
+import com.greentech.backend.service.NhaMayService;
+import jakarta.persistence.EntityNotFoundException;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.*;
+
+import java.util.List;
+import java.util.Map;
+
+@RestController
+@RequestMapping("/api/nha-may")
+public class NhaMayController {
+
+    private final NhaMayService nhaMayService;
+
+    public NhaMayController(NhaMayService nhaMayService) {
+        this.nhaMayService = nhaMayService;
+    }
+
+    @GetMapping
+    public List<NhaMay> listFactories() {
+        return nhaMayService.getAll();
+    }
+
+    @GetMapping("/{id}")
+    public NhaMay getFactory(@PathVariable("id") String maNhaMay) {
+        return nhaMayService.getById(maNhaMay);
+    }
+
+    @PostMapping
+    @ResponseStatus(HttpStatus.CREATED)
+    public NhaMay createFactory(@RequestBody NhaMay payload) {
+        return nhaMayService.create(payload);
+    }
+
+    @PutMapping("/{id}")
+    public NhaMay updateFactory(@PathVariable("id") String maNhaMay, @RequestBody NhaMay payload) {
+        return nhaMayService.update(maNhaMay, payload);
+    }
+
+    @DeleteMapping("/{id}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void deleteFactory(@PathVariable("id") String maNhaMay) {
+        nhaMayService.delete(maNhaMay);
+    }
+
+    @ExceptionHandler(EntityNotFoundException.class)
+    public ResponseEntity<Map<String, String>> notFound(EntityNotFoundException e) {
+        return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("message", e.getMessage()));
+    }
+
+    @ExceptionHandler(IllegalArgumentException.class)
+    public ResponseEntity<Map<String, String>> badRequest(IllegalArgumentException e) {
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(Map.of("message", e.getMessage()));
+    }
+}

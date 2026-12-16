@@ -1,5 +1,5 @@
 <script setup>
-import { computed, reactive, ref } from 'vue'
+import { computed, reactive, ref, watch } from 'vue'
 import FilterPanel from '../shared/FilterPanel.vue'
 import DataTableCard from '../shared/DataTableCard.vue'
 
@@ -13,6 +13,58 @@ const props = defineProps({
   items: { type: Array, default: () => [] },
   loading: { type: Boolean, default: false },
 })
+
+const fetchedItems = ref([])
+const isFetching = ref(false)
+
+function mapProject(item) {
+  return {
+    id: item.maDuAn,
+    name: item.tenDuAn || '',
+    client: item.tenNhaMay || item.maNhaMay || '—',
+    area: [item.khuCongNghiep, item.tinhThanhPho].filter(Boolean).join(', ') || '—',
+    industry: item.nganhNgheSanXuat || '—',
+    pl: item.dauMoiLienHe || '—',
+    classification: item.maDuAn || '—',
+    cv: 0,
+    rp: 0,
+    waitOb: 0,
+    ob: 0,
+    updatedAt: '',
+    status: item.trangThai ? 'running' : 'closed',
+  }
+}
+
+async function loadData() {
+  if (props.items.length > 0) return
+  const endpoint = props.projectType === 'candidate'
+    ? '/api/du-an-ung-vien'
+    : props.projectType === 'worker'
+      ? '/api/du-an-cong-nhan'
+      : null
+  if (!endpoint) {
+    fetchedItems.value = []
+    return
+  }
+  isFetching.value = true
+  try {
+    const res = await fetch(endpoint)
+    if (!res.ok) throw new Error(`HTTP ${res.status}`)
+    const data = await res.json()
+    fetchedItems.value = Array.isArray(data) ? data.map(mapProject) : []
+  } catch {
+    fetchedItems.value = []
+  } finally {
+    isFetching.value = false
+  }
+}
+
+watch(() => props.projectType, () => {
+  loadData()
+}, { immediate: true })
+
+const allItems = computed(() => (props.items.length > 0 ? props.items : fetchedItems.value))
+const isLoading = computed(() => props.loading || isFetching.value)
 
 const PROFILE = {
   candidate: { label: 'Dự án ứng viên', who: 'ứng viên' },
@@ -34,7 +86,7 @@ const norm = (s) => String(s ?? '').toLowerCase()
 const filtered = computed(() => {
   const f = applied.value
   const q = norm(f.search)
-  return props.items.filter((p) => {
+  return allItems.value.filter((p) => {
     if (q && ![p.name, p.client, p.area].some((v) => norm(v).includes(q))) return false
     if (f.area && !norm(p.area).includes(norm(f.area))) return false
     if (f.status && p.status !== f.status) return false
@@ -119,7 +171,7 @@ const columns = [
     <DataTableCard
       :rows="filtered"
       :columns="columns"
-      :loading="loading"
+      :loading="isLoading"
       entity="dự án"
       empty-text="Chưa có dự án."
       :default-sort="{ key: 'updatedAt', order: 'desc' }"

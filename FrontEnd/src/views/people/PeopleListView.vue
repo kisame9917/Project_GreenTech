@@ -1,6 +1,9 @@
 <script setup>
-import { computed, reactive, ref } from 'vue'
+import { computed, reactive, ref, watch } from 'vue'
+import { useRoute } from 'vue-router'
 import { PERSON_STATUS as CANDIDATE_STATUS, DORMITORY } from './constants.js'
+
+const route = useRoute()
 
 const props = defineProps({
   title: { type: String, default: 'Ứng viên' },
@@ -11,7 +14,63 @@ const props = defineProps({
   loading: { type: Boolean, default: false },
 })
 
-const CANDIDATES = computed(() => props.items)
+const fetchedItems = ref([])
+const isFetching = ref(false)
+const fetchError = ref('')
+
+const fmtDate = (iso) => (iso ? String(iso).slice(0, 10).split('-').reverse().join('/') : '—')
+
+function mapCandidate(item) {
+  return {
+    id: item.maHoSo,
+    candidateNo: item.maHoSo,
+    owner: item.tenNhanVien || item.maNhanVien || '—',
+    project: item.tenDuAn || item.maDuAn || '—',
+    fullName: item.hoTen || '',
+    dob: item.ngaySinh ? fmtDate(item.ngaySinh) : '—',
+    dormitory: item.ktx ? 'yes' : 'no',
+    education: item.hocVan || '—',
+    language: item.ngoaiNguTrinhDo || '',
+    appliedPosition: item.chungChiChuyenMon || '—',
+    department: item.soDienThoai || '',
+    applicationDate: item.ngayTao ? String(item.ngayTao).slice(0, 10) : '',
+    status: item.trangThai || 'Sẵn sàng nhận việc',
+  }
+}
+
+async function loadData() {
+  if (props.items.length > 0) return
+  const endpoint = route.name === 'candidates'
+    ? '/api/ung-vien'
+    : route.name === 'workers'
+      ? '/api/cong-nhan'
+      : null
+  if (!endpoint) {
+    fetchedItems.value = []
+    return
+  }
+  isFetching.value = true
+  fetchError.value = ''
+  try {
+    const res = await fetch(endpoint)
+    if (!res.ok) throw new Error(`HTTP ${res.status}`)
+    const data = await res.json()
+    fetchedItems.value = Array.isArray(data) ? data.map(mapCandidate) : []
+  } catch (err) {
+    fetchError.value = err.message || 'Không thể tải danh sách'
+    fetchedItems.value = []
+  } finally {
+    isFetching.value = false
+  }
+}
+
+watch(() => route.name, () => {
+  loadData()
+}, { immediate: true })
+
+const isLoading = computed(() => props.loading || isFetching.value)
+const CANDIDATES = computed(() => (props.items.length > 0 ? props.items : fetchedItems.value))
+const getStatusInfo = (status) => CANDIDATE_STATUS[status] || { label: status || '—', tone: 'secondary' }
 
 const emptyFilters = () => ({
   search: '', appliedPosition: '', department: '', project: '',
@@ -117,7 +176,6 @@ function changeLimit() {
   page.value = 1
   selected.value = new Set()
 }
-const fmtDate = (iso) => iso.split('-').reverse().join('/')
 
 const columns = [
   { key: 'candidateNo', label: 'ID', sortable: true },
@@ -296,8 +354,8 @@ const columns = [
               </td>
               <td class="nw">{{ fmtDate(r.applicationDate) }}</td>
               <td>
-                <span class="badge gt-status" :class="`gt-status-${CANDIDATE_STATUS[r.status].tone}`">
-                  {{ CANDIDATE_STATUS[r.status].label }}
+                <span class="badge gt-status" :class="`gt-status-${getStatusInfo(r.status).tone}`">
+                  {{ getStatusInfo(r.status).label }}
                 </span>
               </td>
               <td class="text-nowrap gt-col-actions">
@@ -308,8 +366,11 @@ const columns = [
             </tr>
             <tr v-if="!rows.length">
               <td :colspan="columns.length + 2" class="text-center text-muted py-5">
-                <template v-if="loading">
+                <template v-if="isLoading">
                   <span class="spinner-border spinner-border-sm text-success me-2" />Đang tải dữ liệu...
+                </template>
+                <template v-else-if="fetchError">
+                  <i class="bi bi-exclamation-triangle text-danger fs-3 d-block mb-1" />Lỗi tải dữ liệu: {{ fetchError }}
                 </template>
                 <template v-else>
                   <i class="bi bi-inbox fs-3 d-block mb-1" />Chưa có dữ liệu {{ title.toLowerCase() }}.

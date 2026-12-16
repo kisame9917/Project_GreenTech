@@ -1,5 +1,5 @@
 <script setup>
-import { computed, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref } from 'vue'
 import FilterPanel from '../shared/FilterPanel.vue'
 import DataTableCard from '../shared/DataTableCard.vue'
 
@@ -11,6 +11,41 @@ const props = defineProps({
   items: { type: Array, default: () => [] },
   loading: { type: Boolean, default: false },
 })
+
+const fetchedItems = ref([])
+const isFetching = ref(false)
+
+function mapFactory(item) {
+  return {
+    id: item.maNhaMay,
+    companyName: item.tenNhaMay || '',
+    shortName: item.maNhaMay || '',
+    industry: item.nganhNgheSanXuat || '—',
+    area: [item.khuCongNghiep, item.tinhThanhPho].filter(Boolean).join(', ') || '—',
+    contactName: item.diaChiChiTiet || '—',
+    contactPhone: '—',
+    taxCode: '—',
+    status: item.trangThaiHopTac ? 'active' : 'inactive',
+  }
+}
+
+onMounted(async () => {
+  if (props.items.length > 0) return
+  isFetching.value = true
+  try {
+    const res = await fetch('/api/nha-may')
+    if (!res.ok) throw new Error(`HTTP ${res.status}`)
+    const data = await res.json()
+    fetchedItems.value = Array.isArray(data) ? data.map(mapFactory) : []
+  } catch {
+    fetchedItems.value = []
+  } finally {
+    isFetching.value = false
+  }
+})
+
+const allItems = computed(() => (props.items.length > 0 ? props.items : fetchedItems.value))
+const isLoading = computed(() => props.loading || isFetching.value)
 
 const STATUS = {
   active: { label: 'Hoạt động', tone: 'success' },
@@ -25,7 +60,7 @@ const norm = (s) => String(s ?? '').toLowerCase()
 const filtered = computed(() => {
   const f = applied.value
   const q = norm(f.search)
-  return props.items.filter((c) => {
+  return allItems.value.filter((c) => {
     if (q && ![c.companyName, c.shortName, c.area, c.industry].some((v) => norm(v).includes(q))) return false
     if (f.area && !norm(c.area).includes(norm(f.area))) return false
     if (f.status && c.status !== f.status) return false
@@ -84,7 +119,7 @@ const columns = [
     <DataTableCard
       :rows="filtered"
       :columns="columns"
-      :loading="loading"
+      :loading="isLoading"
       entity="nhà máy"
       empty-text="Chưa có nhà máy."
       :default-sort="{ key: 'companyName', order: 'asc' }"
