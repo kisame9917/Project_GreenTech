@@ -3,6 +3,8 @@ import { computed, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { PERSON_STATUS as CANDIDATE_STATUS, DORMITORY } from './constants.js'
 import { canCreatePerson, canDelete, canEditOwned, clearAuthUser } from '../../utils/auth.js'
+import AddCandidateModal from './AddCandidateModal.vue'
+import AddWorkerModal from './AddWorkerModal.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -19,8 +21,39 @@ const props = defineProps({
 const fetchedItems = ref([])
 const isFetching = ref(false)
 const fetchError = ref('')
+const showAddCandidateModal = ref(false)
+const editingCandidate = ref(null)
+const showWorkerModal = ref(false)
+const editingWorker = ref(null)
+
+function openAddModal() {
+  if (route.name === 'candidates') {
+    editingCandidate.value = null
+    showAddCandidateModal.value = true
+  } else if (route.name === 'workers') {
+    editingWorker.value = null
+    showWorkerModal.value = true
+  }
+}
+
+function openEditPerson(row) {
+  if (isWorker.value) {
+    editingWorker.value = row.raw || null
+    showWorkerModal.value = true
+  } else if (isCandidate.value) {
+    editingCandidate.value = row.raw || null
+    showAddCandidateModal.value = true
+  }
+}
+
+function handleCandidateCreated() {
+  loadData()
+}
 
 const fmtDate = (iso) => (iso ? String(iso).slice(0, 10).split('-').reverse().join('/') : '—')
+
+const isWorker = computed(() => route.name === 'workers')
+const isCandidate = computed(() => route.name === 'candidates')
 
 function mapCandidate(item) {
   return {
@@ -31,13 +64,17 @@ function mapCandidate(item) {
     project: item.tenDuAn || item.maDuAn || '—',
     fullName: item.hoTen || '',
     dob: item.ngaySinh ? fmtDate(item.ngaySinh) : '—',
+    gender: item.gioiTinh === false ? 'Nữ' : 'Nam',
+    phone: item.soDienThoai || '—',
     dormitory: item.ktx ? 'yes' : 'no',
     education: item.hocVan || '—',
     language: item.ngoaiNguTrinhDo || '',
     appliedPosition: item.chungChiChuyenMon || '—',
     department: item.soDienThoai || '',
     applicationDate: item.ngayTao ? String(item.ngayTao).slice(0, 10) : '',
+    createdAt: item.ngayTao || '',
     status: item.trangThai || 'Sẵn sàng nhận việc',
+    raw: item,
   }
 }
 
@@ -91,7 +128,7 @@ const showFilters = ref(window.innerWidth >= 768) // mobile: thu gọn sẵn đ�
 const showStatus = ref(false)
 const page = ref(1)
 const limit = ref(10)
-const sort = ref({ key: 'candidateNo', order: 'desc' })
+const sort = ref({ key: 'applicationDate', order: 'desc' })
 const selected = ref(new Set())
 
 const uniq = (key) => [...new Set(CANDIDATES.value.map((c) => c[key]).filter(Boolean))]
@@ -120,8 +157,14 @@ const filtered = computed(() => {
 
 const sorted = computed(() => {
   const { key, order } = sort.value
+  const sortField = key === 'applicationDate' ? 'createdAt' : key
   const dir = order === 'asc' ? 1 : -1
   return [...filtered.value].sort((a, b) => (a[key] > b[key] ? 1 : a[key] < b[key] ? -1 : 0) * dir)
+  return [...filtered.value].sort((a, b) => {
+    const va = a[sortField] ?? ''
+    const vb = b[sortField] ?? ''
+    return (va > vb ? 1 : va < vb ? -1 : 0) * dir
+  })
 })
 
 const totalPages = computed(() => Math.max(1, Math.ceil(sorted.value.length / limit.value)))
@@ -185,19 +228,36 @@ function changeLimit() {
   selected.value = new Set()
 }
 
-const columns = [
-  { key: 'candidateNo', label: 'ID', sortable: true },
-  { key: 'owner', label: 'Owner' },
-  { key: 'project', label: 'Dự án' },
-  { key: 'fullName', label: 'Họ tên', sortable: true },
-  { key: 'dob', label: 'Ngày sinh' },
-  { key: 'dormitory', label: 'KTX' },
-  { key: 'education', label: 'Học vấn' },
-  { key: 'language', label: 'Ngoại ngữ' },
-  { key: 'appliedPosition', label: 'Vị trí - Bộ phận' },
-  { key: 'applicationDate', label: 'Ngày nộp', sortable: true },
-  { key: 'status', label: 'Trạng thái' },
-]
+const columns = computed(() => {
+  if (isWorker.value) {
+    return [
+      { key: 'candidateNo', label: 'Mã hồ sơ', sortable: true },
+      { key: 'fullName', label: 'Họ tên', sortable: true },
+      { key: 'project', label: 'Dự án' },
+      { key: 'dob', label: 'Ngày sinh' },
+      { key: 'gender', label: 'Giới tính' },
+      { key: 'phone', label: 'Số điện thoại' },
+      { key: 'dormitory', label: 'KTX' },
+      { key: 'education', label: 'Học vấn' },
+      { key: 'applicationDate', label: 'Ngày tạo', sortable: true },
+      { key: 'status', label: 'Trạng thái' },
+      { key: 'owner', label: 'Người phụ trách' },
+    ]
+  }
+  return [
+    { key: 'candidateNo', label: 'Mã hồ sơ', sortable: true },
+    { key: 'fullName', label: 'Họ tên', sortable: true },
+    { key: 'project', label: 'Dự án' },
+    { key: 'dob', label: 'Ngày sinh' },
+    { key: 'dormitory', label: 'KTX' },
+    { key: 'education', label: 'Học vấn' },
+    { key: 'language', label: 'Ngoại ngữ' },
+    { key: 'appliedPosition', label: 'Chứng chỉ - SĐT' },
+    { key: 'applicationDate', label: 'Ngày tạo', sortable: true },
+    { key: 'status', label: 'Trạng thái' },
+    { key: 'owner', label: 'Người phụ trách' },
+  ]
+})
 </script>
 
 <template>
@@ -210,7 +270,7 @@ const columns = [
       </div>
       <div class="d-flex flex-wrap gap-2">
         <button type="button" class="btn btn-outline-success btn-sm"><i class="bi bi-download me-1" />Export</button>
-        <button v-if="canCreatePerson()" type="button" class="btn btn-success btn-sm"><i class="bi bi-plus-lg me-1" />Thêm {{ title.toLowerCase() }}</button>
+        <button v-if="canCreatePerson()" type="button" class="btn btn-success btn-sm" @click="openAddModal"><i class="bi bi-plus-lg me-1" />Thêm {{ title.toLowerCase() }}</button>
       </div>
     </div>
 
@@ -344,31 +404,44 @@ const columns = [
             </tr>
           </thead>
           <tbody>
-            <tr v-for="r in rows" :key="r.id" :class="{ 'table-active': selected.has(r.id) }">
-              <td class="gt-col-check">
+            <tr
+              v-for="r in rows"
+              :key="r.id"
+              :class="{ 'table-active': selected.has(r.id), 'gt-row-clickable': isWorker || isCandidate }"
+              @click="openEditPerson(r)"
+            >
+              <td class="gt-col-check" @click.stop>
                 <input type="checkbox" class="form-check-input" :checked="selected.has(r.id)" @change="toggleRow(r.id)" />
               </td>
               <td class="text-muted font-monospace small">#{{ r.candidateNo }}</td>
-              <td class="nw">{{ r.owner }}</td>
-              <td class="nw">{{ r.project }}</td>
               <td class="nw"><a href="#" class="gt-link" @click.prevent>{{ r.fullName }}</a></td>
+              <td class="nw">{{ r.project }}</td>
               <td class="nw">{{ r.dob }}</td>
-              <td>{{ DORMITORY[r.dormitory] }}</td>
-              <td class="nw">{{ r.education }}</td>
-              <td class="nw">{{ r.language || '—' }}</td>
-              <td class="gt-col-pos">
-                <div class="small">{{ r.appliedPosition }}</div>
-                <div class="small text-muted">{{ r.department }}</div>
-              </td>
+              <template v-if="isWorker">
+                <td class="nw">{{ r.gender }}</td>
+                <td class="nw">{{ r.phone }}</td>
+                <td>{{ DORMITORY[r.dormitory] }}</td>
+                <td class="nw">{{ r.education }}</td>
+              </template>
+              <template v-else>
+                <td>{{ DORMITORY[r.dormitory] }}</td>
+                <td class="nw">{{ r.education }}</td>
+                <td class="nw">{{ r.language || '—' }}</td>
+                <td class="gt-col-pos">
+                  <div class="small">{{ r.appliedPosition }}</div>
+                  <div class="small text-muted">{{ r.department }}</div>
+                </td>
+              </template>
               <td class="nw">{{ fmtDate(r.applicationDate) }}</td>
               <td>
                 <span class="badge gt-status" :class="`gt-status-${getStatusInfo(r.status).tone}`">
                   {{ getStatusInfo(r.status).label }}
                 </span>
               </td>
-              <td class="text-nowrap gt-col-actions">
-                <button type="button" class="gt-row-btn" title="Xem"><i class="bi bi-eye" /></button>
-                <button v-if="canEditOwned(r.ownerId)" type="button" class="gt-row-btn" title="Sửa"><i class="bi bi-pencil-square" /></button>
+              <td class="nw">{{ r.owner }}</td>
+              <td class="text-nowrap gt-col-actions" @click.stop>
+                <button type="button" class="gt-row-btn" title="Xem" @click="openEditPerson(r)"><i class="bi bi-eye" /></button>
+                <button v-if="canEditOwned(r.ownerId)" type="button" class="gt-row-btn" title="Sửa" @click="openEditPerson(r)"><i class="bi bi-pencil-square" /></button>
                 <button v-if="canDelete()" type="button" class="gt-row-btn text-danger" title="Xóa"><i class="bi bi-trash" /></button>
               </td>
             </tr>
@@ -408,5 +481,25 @@ const columns = [
         </nav>
       </div>
     </section>
+
+    <AddCandidateModal
+      :open="showAddCandidateModal"
+      :candidate="editingCandidate"
+      @close="showAddCandidateModal = false"
+      @saved="handleCandidateCreated"
+    />
+
+    <AddWorkerModal
+      :open="showWorkerModal"
+      :worker="editingWorker"
+      @close="showWorkerModal = false"
+      @saved="handleCandidateCreated"
+    />
   </div>
 </template>
+
+<style scoped>
+.gt-row-clickable {
+  cursor: pointer;
+}
+</style>

@@ -41,6 +41,21 @@ public class CurrentUserHelper {
         }
     }
 
+    public void requireCanEditPerson(User existingOwner) {
+        AuthUserPrincipal user = requireCurrentUser();
+        if (user.isAdmin()) {
+            return;
+        }
+        String ownerId = existingOwner != null ? existingOwner.getMaNhanVien() : null;
+        if (ownerId != null && ownerId.equals(user.maNhanVien())) {
+            return;
+        }
+        if (user.isLeader() && existingOwner != null && "HR".equalsIgnoreCase(existingOwner.getMaVaiTro())) {
+            return;
+        }
+        throw new AccessDeniedException("Bạn không có quyền chỉnh sửa hồ sơ này");
+    }
+
     public void requireCanViewRecord(String ownerMaNhanVien) {
         AuthUserPrincipal user = requireCurrentUser();
         if (user.isAdmin() || user.isLeader()) {

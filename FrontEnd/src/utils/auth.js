@@ -40,7 +40,7 @@ export function isHr() {
 }
 
 export function canEditOwned(ownerId) {
-  if (isAdmin()) return true
+  if (isAdmin() || isLeader()) return true
   if (!ownerId || !authUser.value?.maNhanVien) return false
   return ownerId === authUser.value.maNhanVien
 }

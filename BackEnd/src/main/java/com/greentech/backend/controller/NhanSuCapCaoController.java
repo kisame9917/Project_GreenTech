@@ -96,13 +96,14 @@ public class NhanSuCapCaoController {
     public UngVienResponse update(@PathVariable String maHoSo, @RequestBody NhanSuCapCao body) {
         AuthUserPrincipal user = currentUserHelper.requireCurrentUser();
         NhanSuCapCao existing = service.getById(maHoSo);
-        String ownerId = existing.getNhanVien() != null ? existing.getNhanVien().getMaNhanVien() : null;
-        currentUserHelper.requireOwnerOrAdmin(ownerId);
+        currentUserHelper.requireCanEditPerson(existing.getNhanVien());
 
-        if (!user.isAdmin()) {
+        if (user.isHr()) {
             User owner = new User();
             owner.setMaNhanVien(user.maNhanVien());
             body.setNhanVien(owner);
+        } else if (body.getNhanVien() == null || body.getNhanVien().getMaNhanVien() == null) {
+            body.setNhanVien(existing.getNhanVien());
         }
         return UngVienResponse.from(service.update(maHoSo, body));
     }

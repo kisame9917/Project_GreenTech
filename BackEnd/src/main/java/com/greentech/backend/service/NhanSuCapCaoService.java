@@ -56,8 +56,14 @@ public class NhanSuCapCaoService {
         if (entity.getSoCccd() == null || entity.getSoCccd().isBlank()) {
             throw new IllegalArgumentException("Số CCCD không được để trống");
         }
-        if (nhanSuCapCaoRepository.existsBySoCccd(entity.getSoCccd())) {
+        if (nhanSuCapCaoRepository.existsBySoCccd(entity.getSoCccd().trim())) {
             throw new IllegalArgumentException("Số CCCD đã tồn tại: " + entity.getSoCccd());
+        }
+        if (entity.getSoDienThoai() == null || entity.getSoDienThoai().isBlank()) {
+            throw new IllegalArgumentException("Số điện thoại không được để trống");
+        }
+        if (nhanSuCapCaoRepository.existsBySoDienThoai(entity.getSoDienThoai().trim())) {
+            throw new IllegalArgumentException("Số điện thoại đã tồn tại: " + entity.getSoDienThoai());
         }
 
         validateAndAttachRelations(entity, entity);
@@ -111,7 +117,11 @@ public class NhanSuCapCaoService {
         if (updated.getGioiTinh() != null) {
             existing.setGioiTinh(updated.getGioiTinh());
         }
-        if (updated.getSoDienThoai() != null) {
+        if (updated.getSoDienThoai() != null && !updated.getSoDienThoai().isBlank()) {
+            if (!existing.getSoDienThoai().equals(updated.getSoDienThoai())
+                    && nhanSuCapCaoRepository.existsBySoDienThoai(updated.getSoDienThoai().trim())) {
+                throw new IllegalArgumentException("Số điện thoại đã tồn tại: " + updated.getSoDienThoai());
+            }
             existing.setSoDienThoai(updated.getSoDienThoai());
         }
         existing.setHocVan(updated.getHocVan());

@@ -21,6 +21,8 @@ public interface NhanSuCapCaoRepository extends JpaRepository<NhanSuCapCao, Stri
 
     boolean existsBySoCccd(String soCccd);
 
+    boolean existsBySoDienThoai(String soDienThoai);
+
     @EntityGraph(attributePaths = {"duAnUngVien", "nhanVien"})
     List<NhanSuCapCao> findByDuAnUngVien_MaDuAnAndDaXoaFalse(String maDuAn);
 

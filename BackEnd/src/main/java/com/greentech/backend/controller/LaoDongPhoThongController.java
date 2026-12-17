@@ -83,13 +83,14 @@ public class LaoDongPhoThongController {
     ) {
         AuthUserPrincipal user = currentUserHelper.requireCurrentUser();
         LaoDongPhoThong existing = laoDongPhoThongService.getById(maHoSo);
-        String ownerId = existing.getNhanVien() != null ? existing.getNhanVien().getMaNhanVien() : null;
-        currentUserHelper.requireOwnerOrAdmin(ownerId);
+        currentUserHelper.requireCanEditPerson(existing.getNhanVien());
 
-        if (!user.isAdmin()) {
+        if (user.isHr()) {
             User owner = new User();
             owner.setMaNhanVien(user.maNhanVien());
             request.setNhanVien(owner);
+        } else if (request.getNhanVien() == null || request.getNhanVien().getMaNhanVien() == null) {
+            request.setNhanVien(existing.getNhanVien());
         }
         LaoDongPhoThong updated = laoDongPhoThongService.update(maHoSo, request);
         return ResponseEntity.ok(LaoDongPhoThongResponse.fromEntity(updated));

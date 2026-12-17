@@ -21,6 +21,8 @@ public interface LaoDongPhoThongRepository extends JpaRepository<LaoDongPhoThong
 
     boolean existsBySoCccd(String soCccd);
 
+    boolean existsBySoDienThoai(String soDienThoai);
+
     @EntityGraph(attributePaths = {"duAnCongNhan", "nhanVien"})
     List<LaoDongPhoThong> findByDuAnCongNhan_MaDuAnAndDaXoaFalse(String maDuAn);
 
