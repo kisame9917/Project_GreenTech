@@ -1,0 +1,115 @@
+package com.greentech.backend.controller;
+
+import com.greentech.backend.dto.LoginResponse;
+import com.greentech.backend.entity.User;
+import com.greentech.backend.security.AuthUserPrincipal;
+import com.greentech.backend.security.CurrentUserHelper;
+import com.greentech.backend.service.UserService;
+import jakarta.persistence.EntityNotFoundException;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
+import org.springframework.web.bind.annotation.*;
+
+import java.util.List;
+import java.util.Map;
+
+@RestController
+@RequestMapping("/api/users")
+public class UserController {
+
+    private final UserService userService;
+    private final CurrentUserHelper currentUserHelper;
+    private final BCryptPasswordEncoder passwordEncoder = new BCryptPasswordEncoder();
+
+    public UserController(UserService userService, CurrentUserHelper currentUserHelper) {
+        this.userService = userService;
+        this.currentUserHelper = currentUserHelper;
+    }
+
+    @GetMapping
+    public List<LoginResponse> listUsers() {
+        currentUserHelper.requireAdmin();
+        return userService.getAll().stream()
+                .filter(u -> !"ADMIN".equalsIgnoreCase(u.getMaVaiTro()))
+                .map(LoginResponse::fromUser)
+                .toList();
+    }
+
+    @GetMapping("/active-hr")
+    public List<LoginResponse> listActiveHr() {
+        AuthUserPrincipal current = currentUserHelper.requireCurrentUser();
+        if (!current.isAdmin() && !current.isLeader()) {
+            throw new AccessDeniedException("Chỉ ADMIN và LEADER mới có quyền xem danh sách HR");
+        }
+        return userService.getAll().stream()
+                .filter(u -> "HR".equalsIgnoreCase(u.getMaVaiTro()) && Boolean.TRUE.equals(u.getTrangThai()))
+                .map(LoginResponse::fromUser)
+                .toList();
+    }
+
+    @GetMapping("/{id}")
+    public LoginResponse getUser(@PathVariable("id") String maNhanVien) {
+        currentUserHelper.requireAdmin();
+        User target = userService.getById(maNhanVien);
+        if ("ADMIN".equalsIgnoreCase(target.getMaVaiTro())) {
+            throw new AccessDeniedException("Không được phép truy cập tài khoản ADMIN");
+        }
+        return LoginResponse.fromUser(target);
+    }
+
+    @PostMapping
+    @ResponseStatus(HttpStatus.CREATED)
+    public LoginResponse createUser(@RequestBody User payload) {
+        currentUserHelper.requireAdmin();
+        if ("ADMIN".equalsIgnoreCase(payload.getMaVaiTro())) {
+            throw new IllegalArgumentException("Chỉ được phép có 1 tài khoản ADMIN trong hệ thống");
+        }
+        encodePasswordIfPresent(payload);
+        return LoginResponse.fromUser(userService.create(payload));
+    }
+
+    @PutMapping("/{id}")
+    public LoginResponse updateUser(@PathVariable("id") String maNhanVien, @RequestBody User payload) {
+        currentUserHelper.requireAdmin();
+        User existing = userService.getById(maNhanVien);
+        if ("ADMIN".equalsIgnoreCase(existing.getMaVaiTro())) {
+            throw new AccessDeniedException("Không ai được phép chỉnh sửa tài khoản ADMIN");
+        }
+        if ("ADMIN".equalsIgnoreCase(payload.getMaVaiTro())) {
+            throw new IllegalArgumentException("Không được phép cấp quyền ADMIN cho tài khoản khác");
+        }
+        encodePasswordIfPresent(payload);
+        return LoginResponse.fromUser(userService.update(maNhanVien, payload));
+    }
+
+    @DeleteMapping("/{id}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void deleteUser(@PathVariable("id") String maNhanVien) {
+        currentUserHelper.requireAdmin();
+        User existing = userService.getById(maNhanVien);
+        if ("ADMIN".equalsIgnoreCase(existing.getMaVaiTro())) {
+            throw new AccessDeniedException("Không được phép xóa tài khoản ADMIN");
+        }
+        userService.delete(maNhanVien);
+    }
+
+    private void encodePasswordIfPresent(User user) {
+        String raw = user.getMatKhau();
+        if (raw != null && !raw.isBlank()
+                && !raw.startsWith("$2a$") && !raw.startsWith("$2b$") && !raw.startsWith("$2y$")) {
+            user.setMatKhau(passwordEncoder.encode(raw));
+        }
+    }
+
+    @ExceptionHandler(EntityNotFoundException.class)
+    public ResponseEntity<Map<String, String>> notFound(EntityNotFoundException e) {
+        return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("message", e.getMessage()));
+    }
+
+    @ExceptionHandler(IllegalArgumentException.class)
+    public ResponseEntity<Map<String, String>> badRequest(IllegalArgumentException e) {
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(Map.of("message", e.getMessage()));
+    }
+}

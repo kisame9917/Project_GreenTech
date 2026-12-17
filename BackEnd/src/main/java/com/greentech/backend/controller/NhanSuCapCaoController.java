@@ -1,86 +1,116 @@
 package com.greentech.backend.controller;
 
-import com.greentech.backend.dto.NhanSuCapCaoResponse;
 import com.greentech.backend.entity.NhanSuCapCao;
+import com.greentech.backend.entity.User;
+import com.greentech.backend.security.AuthUserPrincipal;
+import com.greentech.backend.security.CurrentUserHelper;
 import com.greentech.backend.service.NhanSuCapCaoService;
-import jakarta.persistence.EntityNotFoundException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.DeleteMapping;
-import org.springframework.web.bind.annotation.ExceptionHandler;
-import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PathVariable;
-import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.PutMapping;
-import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestParam;
-import org.springframework.web.bind.annotation.RestController;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.web.bind.annotation.*;
 
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.List;
-import java.util.Map;
 
 @RestController
 @RequestMapping("/api/ung-vien")
 @RequiredArgsConstructor
 public class NhanSuCapCaoController {
 
-    private final NhanSuCapCaoService nhanSuCapCaoService;
+    private final NhanSuCapCaoService service;
+    private final CurrentUserHelper currentUserHelper;
+
+    public record UngVienResponse(
+            String maHoSo,
+            String hoTen,
+            LocalDate ngaySinh,
+            Boolean gioiTinh,
+            String soCccd,
+            String soDienThoai,
+            String hocVan,
+            String diaChiCccd,
+            Boolean ktx,
+            String ngoaiNguTrinhDo,
+            String chungChiChuyenMon,
+            BigDecimal mucLuongMongMuon,
+            LocalDateTime ngayTao,
+            String trangThai,
+            String maDuAn,
+            String tenDuAn,
+            String maNhanVien,
+            String tenNhanVien
+    ) {
+        public static UngVienResponse from(NhanSuCapCao e) {
+            return new UngVienResponse(
+                    e.getMaHoSo(),
+                    e.getHoTen(),
+                    e.getNgaySinh(),
+                    e.getGioiTinh(),
+                    e.getSoCccd(),
+                    e.getSoDienThoai(),
+                    e.getHocVan(),
+                    e.getDiaChiCccd(),
+                    e.getKtx(),
+                    e.getNgoaiNguTrinhDo(),
+                    e.getChungChiChuyenMon(),
+                    e.getMucLuongMongMuon(),
+                    e.getNgayTao(),
+                    e.getTrangThai(),
+                    e.getDuAnUngVien() != null ? e.getDuAnUngVien().getMaDuAn() : null,
+                    e.getDuAnUngVien() != null ? e.getDuAnUngVien().getTenDuAn() : null,
+                    e.getNhanVien() != null ? e.getNhanVien().getMaNhanVien() : null,
+                    e.getNhanVien() != null ? e.getNhanVien().getHoTen() : null
+            );
+        }
+    }
 
     @GetMapping
-    public ResponseEntity<List<NhanSuCapCaoResponse>> getAll(
-            @RequestParam(required = false) String maDuAn,
-            @RequestParam(required = false) String maNhanVien
-    ) {
-        List<NhanSuCapCao> list;
-        if (maDuAn != null && !maDuAn.isBlank()) {
-            list = nhanSuCapCaoService.getByDuAn(maDuAn);
-        } else if (maNhanVien != null && !maNhanVien.isBlank()) {
-            list = nhanSuCapCaoService.getByNhanVien(maNhanVien);
-        } else {
-            list = nhanSuCapCaoService.getAll();
-        }
-
-        List<NhanSuCapCaoResponse> result = list.stream()
-                .map(NhanSuCapCaoResponse::fromEntity)
-                .toList();
-        return ResponseEntity.ok(result);
+    public List<UngVienResponse> getAll() {
+        AuthUserPrincipal user = currentUserHelper.requireCurrentUser();
+        List<NhanSuCapCao> list = user.isHr()
+                ? service.getByNhanVien(user.maNhanVien())
+                : service.getAll();
+        return list.stream().map(UngVienResponse::from).toList();
     }
 
     @GetMapping("/{maHoSo}")
-    public ResponseEntity<NhanSuCapCaoResponse> getById(@PathVariable String maHoSo) {
-        return ResponseEntity.ok(NhanSuCapCaoResponse.fromEntity(nhanSuCapCaoService.getById(maHoSo)));
+    public UngVienResponse getById(@PathVariable String maHoSo) {
+        NhanSuCapCao entity = service.getById(maHoSo);
+        String ownerId = entity.getNhanVien() != null ? entity.getNhanVien().getMaNhanVien() : null;
+        currentUserHelper.requireCanViewRecord(ownerId);
+        return UngVienResponse.from(entity);
     }
 
     @PostMapping
-    public ResponseEntity<NhanSuCapCaoResponse> create(@RequestBody NhanSuCapCao request) {
-        NhanSuCapCao created = nhanSuCapCaoService.create(request);
-        return ResponseEntity.status(HttpStatus.CREATED).body(NhanSuCapCaoResponse.fromEntity(created));
+    public ResponseEntity<UngVienResponse> create(@RequestBody NhanSuCapCao body) {
+        body.setNhanVien(currentUserHelper.resolveOwnerForCreate(body.getNhanVien()));
+        NhanSuCapCao created = service.create(body);
+        return ResponseEntity.status(HttpStatus.CREATED).body(UngVienResponse.from(created));
     }
 
     @PutMapping("/{maHoSo}")
-    public ResponseEntity<NhanSuCapCaoResponse> update(
-            @PathVariable String maHoSo,
-            @RequestBody NhanSuCapCao request
-    ) {
-        NhanSuCapCao updated = nhanSuCapCaoService.update(maHoSo, request);
-        return ResponseEntity.ok(NhanSuCapCaoResponse.fromEntity(updated));
+    public UngVienResponse update(@PathVariable String maHoSo, @RequestBody NhanSuCapCao body) {
+        AuthUserPrincipal user = currentUserHelper.requireCurrentUser();
+        NhanSuCapCao existing = service.getById(maHoSo);
+        String ownerId = existing.getNhanVien() != null ? existing.getNhanVien().getMaNhanVien() : null;
+        currentUserHelper.requireOwnerOrAdmin(ownerId);
+
+        if (!user.isAdmin()) {
+            User owner = new User();
+            owner.setMaNhanVien(user.maNhanVien());
+            body.setNhanVien(owner);
+        }
+        return UngVienResponse.from(service.update(maHoSo, body));
     }
 
     @DeleteMapping("/{maHoSo}")
     public ResponseEntity<Void> delete(@PathVariable String maHoSo) {
-        nhanSuCapCaoService.delete(maHoSo);
+        currentUserHelper.requireAdmin();
+        service.delete(maHoSo);
         return ResponseEntity.noContent().build();
-    }
-
-    @ExceptionHandler(EntityNotFoundException.class)
-    public ResponseEntity<Map<String, String>> handleNotFound(EntityNotFoundException ex) {
-        return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("message", ex.getMessage()));
-    }
-
-    @ExceptionHandler(IllegalArgumentException.class)
-    public ResponseEntity<Map<String, String>> handleBadRequest(IllegalArgumentException ex) {
-        return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(Map.of("message", ex.getMessage()));
     }
 }

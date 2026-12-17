@@ -1,6 +1,7 @@
 package com.greentech.backend.controller;
 
 import com.greentech.backend.entity.NhaMay;
+import com.greentech.backend.security.CurrentUserHelper;
 import com.greentech.backend.service.NhaMayService;
 import jakarta.persistence.EntityNotFoundException;
 import org.springframework.http.HttpStatus;
@@ -15,9 +16,11 @@ import java.util.Map;
 public class NhaMayController {
 
     private final NhaMayService nhaMayService;
+    private final CurrentUserHelper currentUserHelper;
 
-    public NhaMayController(NhaMayService nhaMayService) {
+    public NhaMayController(NhaMayService nhaMayService, CurrentUserHelper currentUserHelper) {
         this.nhaMayService = nhaMayService;
+        this.currentUserHelper = currentUserHelper;
     }
 
     @GetMapping
@@ -33,17 +36,20 @@ public class NhaMayController {
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     public NhaMay createFactory(@RequestBody NhaMay payload) {
+        currentUserHelper.requireAdmin();
         return nhaMayService.create(payload);
     }
 
     @PutMapping("/{id}")
     public NhaMay updateFactory(@PathVariable("id") String maNhaMay, @RequestBody NhaMay payload) {
+        currentUserHelper.requireAdmin();
         return nhaMayService.update(maNhaMay, payload);
     }
 
     @DeleteMapping("/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void deleteFactory(@PathVariable("id") String maNhaMay) {
+        currentUserHelper.requireAdmin();
         nhaMayService.delete(maNhaMay);
     }
 

@@ -71,8 +71,12 @@ public class UserService {
         if (updated.getMatKhau() != null && !updated.getMatKhau().isBlank()) {
             existing.setMatKhau(updated.getMatKhau());
         }
-        existing.setSoDienThoai(updated.getSoDienThoai());
-        existing.setMaVaiTro(updated.getMaVaiTro());
+        if (updated.getSoDienThoai() != null) {
+            existing.setSoDienThoai(updated.getSoDienThoai());
+        }
+        if (updated.getMaVaiTro() != null && !updated.getMaVaiTro().isBlank()) {
+            existing.setMaVaiTro(updated.getMaVaiTro());
+        }
         if (updated.getTrangThai() != null) {
             existing.setTrangThai(updated.getTrangThai());
         }

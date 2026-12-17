@@ -2,11 +2,15 @@ package com.greentech.backend.controller;
 
 import com.greentech.backend.dto.LaoDongPhoThongResponse;
 import com.greentech.backend.entity.LaoDongPhoThong;
+import com.greentech.backend.entity.User;
+import com.greentech.backend.security.AuthUserPrincipal;
+import com.greentech.backend.security.CurrentUserHelper;
 import com.greentech.backend.service.LaoDongPhoThongService;
 import jakarta.persistence.EntityNotFoundException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -27,14 +31,23 @@ import java.util.Map;
 public class LaoDongPhoThongController {
 
     private final LaoDongPhoThongService laoDongPhoThongService;
+    private final CurrentUserHelper currentUserHelper;
 
     @GetMapping
     public ResponseEntity<List<LaoDongPhoThongResponse>> getAll(
             @RequestParam(required = false) String maDuAn,
             @RequestParam(required = false) String maNhanVien
     ) {
+        AuthUserPrincipal user = currentUserHelper.requireCurrentUser();
         List<LaoDongPhoThong> list;
-        if (maDuAn != null && !maDuAn.isBlank()) {
+        if (user.isHr()) {
+            list = laoDongPhoThongService.getByNhanVien(user.maNhanVien());
+            if (maDuAn != null && !maDuAn.isBlank()) {
+                list = list.stream()
+                        .filter(item -> item.getDuAnCongNhan() != null && maDuAn.equals(item.getDuAnCongNhan().getMaDuAn()))
+                        .toList();
+            }
+        } else if (maDuAn != null && !maDuAn.isBlank()) {
             list = laoDongPhoThongService.getByDuAn(maDuAn);
         } else if (maNhanVien != null && !maNhanVien.isBlank()) {
             list = laoDongPhoThongService.getByNhanVien(maNhanVien);
@@ -50,11 +63,15 @@ public class LaoDongPhoThongController {
 
     @GetMapping("/{maHoSo}")
     public ResponseEntity<LaoDongPhoThongResponse> getById(@PathVariable String maHoSo) {
-        return ResponseEntity.ok(LaoDongPhoThongResponse.fromEntity(laoDongPhoThongService.getById(maHoSo)));
+        LaoDongPhoThong entity = laoDongPhoThongService.getById(maHoSo);
+        String ownerId = entity.getNhanVien() != null ? entity.getNhanVien().getMaNhanVien() : null;
+        currentUserHelper.requireCanViewRecord(ownerId);
+        return ResponseEntity.ok(LaoDongPhoThongResponse.fromEntity(entity));
     }
 
     @PostMapping
     public ResponseEntity<LaoDongPhoThongResponse> create(@RequestBody LaoDongPhoThong request) {
+        request.setNhanVien(currentUserHelper.resolveOwnerForCreate(request.getNhanVien()));
         LaoDongPhoThong created = laoDongPhoThongService.create(request);
         return ResponseEntity.status(HttpStatus.CREATED).body(LaoDongPhoThongResponse.fromEntity(created));
     }
@@ -64,12 +81,23 @@ public class LaoDongPhoThongController {
             @PathVariable String maHoSo,
             @RequestBody LaoDongPhoThong request
     ) {
+        AuthUserPrincipal user = currentUserHelper.requireCurrentUser();
+        LaoDongPhoThong existing = laoDongPhoThongService.getById(maHoSo);
+        String ownerId = existing.getNhanVien() != null ? existing.getNhanVien().getMaNhanVien() : null;
+        currentUserHelper.requireOwnerOrAdmin(ownerId);
+
+        if (!user.isAdmin()) {
+            User owner = new User();
+            owner.setMaNhanVien(user.maNhanVien());
+            request.setNhanVien(owner);
+        }
         LaoDongPhoThong updated = laoDongPhoThongService.update(maHoSo, request);
         return ResponseEntity.ok(LaoDongPhoThongResponse.fromEntity(updated));
     }
 
     @DeleteMapping("/{maHoSo}")
     public ResponseEntity<Void> delete(@PathVariable String maHoSo) {
+        currentUserHelper.requireAdmin();
         laoDongPhoThongService.delete(maHoSo);
         return ResponseEntity.noContent().build();
     }

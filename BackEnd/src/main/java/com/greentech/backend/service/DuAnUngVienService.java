@@ -94,9 +94,15 @@ public class DuAnUngVienService {
 
         existing.setNhaMay(targetNhaMay);
         existing.setTenDuAn(targetTenDuAn);
-        existing.setMoTa(updated.getMoTa());
-        existing.setYeuCau(updated.getYeuCau());
-        existing.setDauMoiLienHe(updated.getDauMoiLienHe());
+        if (updated.getMoTa() != null) {
+            existing.setMoTa(updated.getMoTa());
+        }
+        if (updated.getYeuCau() != null) {
+            existing.setYeuCau(updated.getYeuCau());
+        }
+        if (updated.getDauMoiLienHe() != null) {
+            existing.setDauMoiLienHe(updated.getDauMoiLienHe());
+        }
         if (updated.getTrangThai() != null) {
             existing.setTrangThai(updated.getTrangThai());
         }

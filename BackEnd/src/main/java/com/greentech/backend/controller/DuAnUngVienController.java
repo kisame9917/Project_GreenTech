@@ -2,6 +2,7 @@ package com.greentech.backend.controller;
 
 import com.greentech.backend.dto.DuAnUngVienResponse;
 import com.greentech.backend.entity.DuAnUngVien;
+import com.greentech.backend.security.CurrentUserHelper;
 import com.greentech.backend.service.DuAnUngVienService;
 import jakarta.persistence.EntityNotFoundException;
 import lombok.RequiredArgsConstructor;
@@ -27,6 +28,7 @@ import java.util.Map;
 public class DuAnUngVienController {
 
     private final DuAnUngVienService duAnUngVienService;
+    private final CurrentUserHelper currentUserHelper;
 
     @GetMapping
     public ResponseEntity<List<DuAnUngVienResponse>> getAll(
@@ -49,6 +51,7 @@ public class DuAnUngVienController {
 
     @PostMapping
     public ResponseEntity<DuAnUngVienResponse> create(@RequestBody DuAnUngVien request) {
+        currentUserHelper.requireAdmin();
         DuAnUngVien created = duAnUngVienService.create(request);
         return ResponseEntity.status(HttpStatus.CREATED).body(DuAnUngVienResponse.fromEntity(created));
     }
@@ -58,12 +61,14 @@ public class DuAnUngVienController {
             @PathVariable String maDuAn,
             @RequestBody DuAnUngVien request
     ) {
+        currentUserHelper.requireAdmin();
         DuAnUngVien updated = duAnUngVienService.update(maDuAn, request);
         return ResponseEntity.ok(DuAnUngVienResponse.fromEntity(updated));
     }
 
     @DeleteMapping("/{maDuAn}")
     public ResponseEntity<Void> delete(@PathVariable String maDuAn) {
+        currentUserHelper.requireAdmin();
         duAnUngVienService.delete(maDuAn);
         return ResponseEntity.noContent().build();
     }

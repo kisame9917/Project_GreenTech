@@ -1,6 +1,7 @@
 <script setup>
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { authUser, clearAuthUser, isAdmin } from '../utils/auth.js'
 
 defineProps({
   sidebarExpanded: { type: Boolean, default: true },
@@ -22,7 +23,33 @@ const dateText = computed(() => {
 })
 const timeText = computed(() => `${pad(now.value.getHours())}:${pad(now.value.getMinutes())}`)
 
-const user = { name: 'GreenTech Admin', role: 'Quản trị viên', email: 'admin@greentech.vn', initials: 'GT' }
+const user = computed(() => {
+  const u = authUser.value
+  const name = u?.hoTen || 'GreenTech Admin'
+  const initials = name
+    .trim()
+    .split(/\s+/)
+    .slice(-2)
+    .map((w) => w[0]?.toUpperCase() || '')
+    .join('') || 'GT'
+  return {
+    name,
+    role: u?.maVaiTro || 'Nhân viên',
+    email: u?.tenDangNhap || 'admin@greentech.vn',
+    initials,
+  }
+})
+
+async function handleLogout() {
+  openMenu.value = null
+  try {
+    await fetch('/api/auth/logout', { method: 'POST' })
+  } catch {
+    // ignore network error on logout
+  }
+  clearAuthUser()
+  router.replace('/login')
+}
 
 let timerId = null
 function handleOutsideClick(event) {
@@ -146,11 +173,11 @@ const pageTitle = computed(() => route.matched.at(-1)?.props?.default?.title ?? 
             <button type="button" class="gt-menu-item" role="menuitem" @click="go('/dashboard')">
               <i class="bi bi-person-circle" /> Hồ sơ cá nhân
             </button>
-            <button type="button" class="gt-menu-item" role="menuitem" @click="go('/dashboard')">
+            <button v-if="isAdmin()" type="button" class="gt-menu-item" role="menuitem" @click="go('/settings')">
               <i class="bi bi-gear" /> Cài đặt
             </button>
             <div class="gt-menu-sep" />
-            <button type="button" class="gt-menu-item danger" role="menuitem" @click="openMenu = null">
+            <button type="button" class="gt-menu-item danger" role="menuitem" @click="handleLogout">
               <i class="bi bi-box-arrow-right" /> Đăng xuất
             </button>
           </div>

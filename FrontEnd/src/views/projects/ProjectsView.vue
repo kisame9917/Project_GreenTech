@@ -1,7 +1,11 @@
 <script setup>
 import { computed, reactive, ref, watch } from 'vue'
+import { useRouter } from 'vue-router'
 import FilterPanel from '../shared/FilterPanel.vue'
 import DataTableCard from '../shared/DataTableCard.vue'
+import { clearAuthUser, isAdmin } from '../../utils/auth.js'
+
+const router = useRouter()
 
 const props = defineProps({
   title: { type: String, default: '' }, // do router truyền vào (Header dùng), không hiển thị ở đây
@@ -16,6 +20,23 @@ const props = defineProps({
 
 const fetchedItems = ref([])
 const isFetching = ref(false)
+const savingIds = ref(new Set())
+const actionError = ref('')
+
+function getEndpoint() {
+  return props.projectType === 'candidate'
+    ? '/api/du-an-ung-vien'
+    : props.projectType === 'worker'
+      ? '/api/du-an-cong-nhan'
+      : null
+}
+
+function setSaving(id, on) {
+  const next = new Set(savingIds.value)
+  if (on) next.add(id)
+  else next.delete(id)
+  savingIds.value = next
+}
 
 function mapProject(item) {
   return {
@@ -37,18 +58,20 @@ function mapProject(item) {
 
 async function loadData() {
   if (props.items.length > 0) return
-  const endpoint = props.projectType === 'candidate'
-    ? '/api/du-an-ung-vien'
-    : props.projectType === 'worker'
-      ? '/api/du-an-cong-nhan'
-      : null
+  const endpoint = getEndpoint()
   if (!endpoint) {
     fetchedItems.value = []
     return
   }
   isFetching.value = true
+  actionError.value = ''
   try {
-    const res = await fetch(endpoint)
+    const res = await fetch(endpoint, { credentials: 'include' })
+    if (res.status === 401) {
+      clearAuthUser()
+      router.replace('/login')
+      return
+    }
     if (!res.ok) throw new Error(`HTTP ${res.status}`)
     const data = await res.json()
     fetchedItems.value = Array.isArray(data) ? data.map(mapProject) : []
@@ -56,6 +79,40 @@ async function loadData() {
     fetchedItems.value = []
   } finally {
     isFetching.value = false
+  }
+}
+
+async function handleToggleStatus(row) {
+  if (!isAdmin()) return
+  const endpoint = getEndpoint()
+  if (!endpoint) return
+
+  const nextRunning = row.status !== 'running'
+  setSaving(row.id, true)
+  actionError.value = ''
+  try {
+    const res = await fetch(`${endpoint}/${encodeURIComponent(row.id)}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'include',
+      body: JSON.stringify({ trangThai: nextRunning }),
+    })
+    if (res.status === 401) {
+      clearAuthUser()
+      router.replace('/login')
+      return
+    }
+    const data = await res.json().catch(() => ({}))
+    if (!res.ok) throw new Error(data.message || `HTTP ${res.status}`)
+
+    const idx = fetchedItems.value.findIndex((item) => item.id === row.id)
+    if (idx >= 0) {
+      fetchedItems.value[idx] = mapProject(data)
+    }
+  } catch (err) {
+    actionError.value = err.message || 'Cập nhật trạng thái dự án thất bại'
+  } finally {
+    setSaving(row.id, false)
   }
 }
 
@@ -133,7 +190,7 @@ const columns = [
       </div>
       <div class="d-flex flex-wrap gap-2">
         <button type="button" class="btn btn-outline-success btn-sm"><i class="bi bi-download me-1" />Xuất dữ liệu</button>
-        <button type="button" class="btn btn-success btn-sm"><i class="bi bi-plus-lg me-1" />Thêm dự án mới</button>
+        <button v-if="isAdmin()" type="button" class="btn btn-success btn-sm"><i class="bi bi-plus-lg me-1" />Thêm dự án mới</button>
       </div>
     </div>
 
@@ -182,7 +239,19 @@ const columns = [
       </template>
       <template #cell-updatedAt="{ row }">{{ fmtDate(row.updatedAt) }}</template>
       <template #cell-status="{ row }">
-        <span v-if="STATUS[row.status]" class="badge gt-status" :class="`gt-status-${STATUS[row.status].tone}`">
+        <button
+          v-if="STATUS[row.status] && isAdmin()"
+          type="button"
+          class="badge gt-status gt-status-toggle-btn"
+          :class="`gt-status-${STATUS[row.status].tone}`"
+          :disabled="savingIds.has(row.id)"
+          title="Bấm để chuyển trạng thái"
+          @click="handleToggleStatus(row)"
+        >
+          <span v-if="savingIds.has(row.id)" class="spinner-border spinner-border-sm me-1" />
+          {{ STATUS[row.status].label }}
+        </button>
+        <span v-else-if="STATUS[row.status]" class="badge gt-status" :class="`gt-status-${STATUS[row.status].tone}`">
           {{ STATUS[row.status].label }}
         </span>
         <span v-else>—</span>
@@ -190,3 +259,21 @@ const columns = [
     </DataTableCard>
   </div>
 </template>
+
+<style scoped>
+.gt-status-toggle-btn {
+  border: none;
+  cursor: pointer;
+  transition: opacity 0.15s ease, transform 0.12s ease;
+}
+
+.gt-status-toggle-btn:hover:not(:disabled) {
+  opacity: 0.85;
+  transform: translateY(-1px);
+}
+
+.gt-status-toggle-btn:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+</style>

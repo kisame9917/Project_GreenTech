@@ -1,9 +1,11 @@
 <script setup>
 import { computed, reactive, ref, watch } from 'vue'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { PERSON_STATUS as CANDIDATE_STATUS, DORMITORY } from './constants.js'
+import { canCreatePerson, canDelete, canEditOwned, clearAuthUser } from '../../utils/auth.js'
 
 const route = useRoute()
+const router = useRouter()
 
 const props = defineProps({
   title: { type: String, default: 'Ứng viên' },
@@ -24,6 +26,7 @@ function mapCandidate(item) {
   return {
     id: item.maHoSo,
     candidateNo: item.maHoSo,
+    ownerId: item.maNhanVien || '',
     owner: item.tenNhanVien || item.maNhanVien || '—',
     project: item.tenDuAn || item.maDuAn || '—',
     fullName: item.hoTen || '',
@@ -52,7 +55,12 @@ async function loadData() {
   isFetching.value = true
   fetchError.value = ''
   try {
-    const res = await fetch(endpoint)
+    const res = await fetch(endpoint, { credentials: 'include' })
+    if (res.status === 401) {
+      clearAuthUser()
+      router.replace('/login')
+      return
+    }
     if (!res.ok) throw new Error(`HTTP ${res.status}`)
     const data = await res.json()
     fetchedItems.value = Array.isArray(data) ? data.map(mapCandidate) : []
@@ -202,7 +210,7 @@ const columns = [
       </div>
       <div class="d-flex flex-wrap gap-2">
         <button type="button" class="btn btn-outline-success btn-sm"><i class="bi bi-download me-1" />Export</button>
-        <button type="button" class="btn btn-success btn-sm"><i class="bi bi-plus-lg me-1" />Thêm {{ title.toLowerCase() }}</button>
+        <button v-if="canCreatePerson()" type="button" class="btn btn-success btn-sm"><i class="bi bi-plus-lg me-1" />Thêm {{ title.toLowerCase() }}</button>
       </div>
     </div>
 
@@ -308,7 +316,7 @@ const columns = [
         <span>Đã chọn {{ selected.size }} {{ title.toLowerCase() }}</span>
         <div class="d-flex gap-2">
           <button type="button" class="btn btn-sm btn-outline-secondary" @click="selected = new Set()">Bỏ chọn</button>
-          <button type="button" class="btn btn-sm btn-danger"><i class="bi bi-trash me-1" />Xóa đã chọn</button>
+          <button v-if="canDelete()" type="button" class="btn btn-sm btn-danger"><i class="bi bi-trash me-1" />Xóa đã chọn</button>
         </div>
       </div>
 
@@ -360,8 +368,8 @@ const columns = [
               </td>
               <td class="text-nowrap gt-col-actions">
                 <button type="button" class="gt-row-btn" title="Xem"><i class="bi bi-eye" /></button>
-                <button type="button" class="gt-row-btn" title="Sửa"><i class="bi bi-pencil-square" /></button>
-                <button type="button" class="gt-row-btn text-danger" title="Xóa"><i class="bi bi-trash" /></button>
+                <button v-if="canEditOwned(r.ownerId)" type="button" class="gt-row-btn" title="Sửa"><i class="bi bi-pencil-square" /></button>
+                <button v-if="canDelete()" type="button" class="gt-row-btn text-danger" title="Xóa"><i class="bi bi-trash" /></button>
               </td>
             </tr>
             <tr v-if="!rows.length">

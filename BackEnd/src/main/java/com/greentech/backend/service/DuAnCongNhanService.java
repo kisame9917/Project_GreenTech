@@ -100,9 +100,15 @@ public class DuAnCongNhanService {
         if (updated.getHinhThuc() != null) {
             existing.setHinhThuc(updated.getHinhThuc());
         }
-        existing.setMoTa(updated.getMoTa());
-        existing.setYeuCau(updated.getYeuCau());
-        existing.setDauMoiLienHe(updated.getDauMoiLienHe());
+        if (updated.getMoTa() != null) {
+            existing.setMoTa(updated.getMoTa());
+        }
+        if (updated.getYeuCau() != null) {
+            existing.setYeuCau(updated.getYeuCau());
+        }
+        if (updated.getDauMoiLienHe() != null) {
+            existing.setDauMoiLienHe(updated.getDauMoiLienHe());
+        }
         if (updated.getTrangThai() != null) {
             existing.setTrangThai(updated.getTrangThai());
         }

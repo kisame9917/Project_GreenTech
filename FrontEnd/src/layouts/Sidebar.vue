@@ -1,5 +1,7 @@
 <script setup>
+import { computed } from 'vue'
 import { RouterLink } from 'vue-router'
+import { isAdmin } from '../utils/auth.js'
 
 defineProps({
   collapsed: { type: Boolean, default: false },
@@ -8,7 +10,7 @@ defineProps({
 
 const emit = defineEmits(['close'])
 
-const navGroups = [
+const navGroups = computed(() => [
   {
     label: 'Tổng quan',
     items: [
@@ -31,7 +33,17 @@ const navGroups = [
       { to: '/factories', label: 'Nhà máy', icon: 'bi-building' },
     ],
   },
-]
+  ...(isAdmin()
+    ? [
+        {
+          label: 'Hệ thống',
+          items: [
+            { to: '/settings', label: 'Cài đặt', icon: 'bi-gear' },
+          ],
+        },
+      ]
+    : []),
+])
 
 const currentYear = new Date().getFullYear()
 </script>

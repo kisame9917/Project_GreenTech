@@ -2,6 +2,7 @@
 import { computed, onMounted, reactive, ref } from 'vue'
 import FilterPanel from '../shared/FilterPanel.vue'
 import DataTableCard from '../shared/DataTableCard.vue'
+import { isAdmin } from '../../utils/auth.js'
 
 const props = defineProps({
   title: { type: String, default: '' }, // do router truyền vào (Header dùng), không hiển thị ở đây
@@ -91,7 +92,7 @@ const columns = [
         <p class="gt-page-sub">{{ filtered.length }} nhà máy · Doanh nghiệp / khách hàng tuyển dụng</p>
       </div>
       <div class="d-flex flex-wrap gap-2">
-        <button type="button" class="btn btn-success btn-sm"><i class="bi bi-plus-lg me-1" />Thêm nhà máy</button>
+        <button v-if="isAdmin()" type="button" class="btn btn-success btn-sm"><i class="bi bi-plus-lg me-1" />Thêm nhà máy</button>
       </div>
     </div>
 
