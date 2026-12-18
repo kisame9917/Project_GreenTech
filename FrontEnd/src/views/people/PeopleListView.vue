@@ -3,6 +3,8 @@ import { computed, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { PERSON_STATUS as CANDIDATE_STATUS, DORMITORY } from './constants.js'
 import { canCreatePerson, canDelete, canEditOwned, clearAuthUser } from '../../utils/auth.js'
+import { showToast } from '../../utils/toast.js'
+import { confirmDialog } from '../../utils/confirm.js'
 import AddCandidateModal from './AddCandidateModal.vue'
 import AddWorkerModal from './AddWorkerModal.vue'
 
@@ -48,6 +50,190 @@ function openEditPerson(row) {
 
 function handleCandidateCreated() {
   loadData()
+}
+
+async function handleDeletePerson(row) {
+  if (!canDelete()) return
+  const label = isWorker.value ? 'công nhân' : 'ứng viên'
+  const ok = await confirmDialog({
+    title: `Xóa ${label}`,
+    message: `Bạn có chắc muốn xóa ${label} "${row.fullName}" (#${row.id})?`,
+    confirmText: 'Xóa',
+  })
+  if (!ok) return
+
+  const endpoint = isWorker.value ? '/api/cong-nhan' : '/api/ung-vien'
+  fetchError.value = ''
+  try {
+    const res = await fetch(`${endpoint}/${encodeURIComponent(row.id)}`, {
+      method: 'DELETE',
+      credentials: 'include',
+    })
+    if (res.status === 401) {
+      clearAuthUser()
+      router.replace('/login')
+      return
+    }
+    if (!res.ok) {
+      const data = await res.json().catch(() => ({}))
+      throw new Error(data.message || `Không thể xóa ${label} (HTTP ${res.status})`)
+    }
+    fetchedItems.value = fetchedItems.value.filter((item) => item.id !== row.id)
+    const nextSel = new Set(selected.value)
+    nextSel.delete(row.id)
+    selected.value = nextSel
+    showToast(`Đã xóa ${label} "${row.fullName}".`)
+  } catch (err) {
+    fetchError.value = err.message || `Xóa ${label} thất bại.`
+  }
+}
+
+async function exportToExcel() {
+  const source = selected.value.size > 0
+    ? sorted.value.filter((r) => selected.value.has(r.id))
+    : sorted.value
+
+  if (!source.length) return
+
+  const { default: XLSX } = await import('xlsx-js-style')
+
+  const exportRows = source.map((r, idx) => {
+    const raw = r.raw || {}
+    if (isWorker.value) {
+      return {
+        STT: idx + 1,
+        'Mã hồ sơ': r.candidateNo || '',
+        'Họ và tên': r.fullName || '',
+        'Ngày sinh': r.dob !== '—' ? r.dob : '',
+        'Giới tính': r.gender || '',
+        'Số CCCD': raw.soCccd || '',
+        'Số điện thoại': raw.soDienThoai || '',
+        'Địa chỉ CCCD': raw.diaChiCccd || '',
+        KTX: DORMITORY[r.dormitory] || '',
+        'Học vấn': raw.hocVan || '',
+        'Dự án': r.project !== '—' ? r.project : '',
+        'Trạng thái': getStatusInfo(r.status).label,
+        'Người phụ trách': r.owner !== '—' ? r.owner : '',
+        'Ngày tạo': r.applicationDate ? fmtDate(r.applicationDate) : '',
+      }
+    }
+    return {
+      STT: idx + 1,
+      'Mã hồ sơ': r.candidateNo || '',
+      'Họ và tên': r.fullName || '',
+      'Ngày sinh': r.dob !== '—' ? r.dob : '',
+      'Giới tính': r.gender || '',
+      'Số CCCD': raw.soCccd || '',
+      'Số điện thoại': raw.soDienThoai || '',
+      'Địa chỉ CCCD': raw.diaChiCccd || '',
+      KTX: DORMITORY[r.dormitory] || '',
+      'Học vấn': raw.hocVan || '',
+      'Ngoại ngữ': raw.ngoaiNguTrinhDo || '',
+      'Chứng chỉ chuyên môn': raw.chungChiChuyenMon || '',
+      'Mức lương mong muốn': raw.mucLuongMongMuon ?? '',
+      'Dự án': r.project !== '—' ? r.project : '',
+      'Trạng thái': getStatusInfo(r.status).label,
+      'Người phụ trách': r.owner !== '—' ? r.owner : '',
+      'Ngày tạo': r.applicationDate ? fmtDate(r.applicationDate) : '',
+    }
+  })
+
+  const titleText = isWorker.value ? 'DANH SÁCH CÔNG NHÂN' : 'DANH SÁCH ỨNG VIÊN'
+  const todayIso = new Date().toISOString().slice(0, 10)
+  const todayDisplay = todayIso.split('-').reverse().join('/')
+  const headers = Object.keys(exportRows[0])
+  const dataMatrix = exportRows.map((row) => headers.map((h) => row[h]))
+
+  const aoa = [
+    [titleText],
+    [`Ngày xuất: ${todayDisplay} — Tổng số: ${exportRows.length}`],
+    [],
+    headers,
+    ...dataMatrix,
+  ]
+
+  const ws = XLSX.utils.aoa_to_sheet(aoa)
+  const lastCol = headers.length - 1
+  const headerRowIdx = 3
+  const lastRowIdx = aoa.length - 1
+
+  ws['!merges'] = [
+    { s: { r: 0, c: 0 }, e: { r: 0, c: lastCol } },
+    { s: { r: 1, c: 0 }, e: { r: 1, c: lastCol } },
+  ]
+
+  ws['!rows'] = [
+    { hpt: 30 },
+    { hpt: 20 },
+    { hpt: 8 },
+    { hpt: 24 },
+  ]
+
+  const thinBorder = {
+    top: { style: 'thin', color: { rgb: '000000' } },
+    bottom: { style: 'thin', color: { rgb: '000000' } },
+    left: { style: 'thin', color: { rgb: '000000' } },
+    right: { style: 'thin', color: { rgb: '000000' } },
+  }
+
+  // Style tiêu đề chính
+  if (ws.A1) {
+    ws.A1.s = {
+      font: { name: 'Arial', sz: 15, bold: true, color: { rgb: '14532D' } },
+      alignment: { horizontal: 'center', vertical: 'center' },
+    }
+  }
+
+  // Style dòng phụ ngày xuất
+  if (ws.A2) {
+    ws.A2.s = {
+      font: { name: 'Arial', sz: 10, italic: true, color: { rgb: '475569' } },
+      alignment: { horizontal: 'center', vertical: 'center' },
+    }
+  }
+
+  // Style khung bảng cho header và dữ liệu
+  for (let r = headerRowIdx; r <= lastRowIdx; r++) {
+    for (let c = 0; c <= lastCol; c++) {
+      const addr = XLSX.utils.encode_cell({ r, c })
+      if (!ws[addr]) ws[addr] = { v: '', t: 's' }
+
+      if (r === headerRowIdx) {
+        ws[addr].s = {
+          font: { name: 'Arial', sz: 10, bold: true, color: { rgb: 'FFFFFF' } },
+          fill: { fgColor: { rgb: '198754' } },
+          alignment: { horizontal: 'center', vertical: 'center', wrapText: true },
+          border: thinBorder,
+        }
+      } else {
+        ws[addr].s = {
+          font: { name: 'Arial', sz: 10, color: { rgb: '0F172A' } },
+          alignment: {
+            horizontal: c === 0 ? 'center' : 'left',
+            vertical: 'center',
+            wrapText: true,
+          },
+          border: thinBorder,
+        }
+      }
+    }
+  }
+
+  ws['!cols'] = headers.map((key) => {
+    const maxLen = Math.max(
+      key.length,
+      ...exportRows.map((row) => String(row[key] ?? '').length),
+    )
+    return { wch: Math.min(Math.max(maxLen + 3, 10), 45) }
+  })
+
+  const wb = XLSX.utils.book_new()
+  const sheetName = isWorker.value ? 'Danh sách công nhân' : 'Danh sách ứng viên'
+  XLSX.utils.book_append_sheet(wb, ws, sheetName)
+
+  const filePrefix = isWorker.value ? 'danh-sach-cong-nhan' : 'danh-sach-ung-vien'
+  XLSX.writeFile(wb, `${filePrefix}-${todayIso}.xlsx`)
+  showToast(`Đã xuất file Excel (${exportRows.length} dòng).`)
 }
 
 const fmtDate = (iso) => (iso ? String(iso).slice(0, 10).split('-').reverse().join('/') : '—')
@@ -118,14 +304,12 @@ const CANDIDATES = computed(() => (props.items.length > 0 ? props.items : fetche
 const getStatusInfo = (status) => CANDIDATE_STATUS[status] || { label: status || '—', tone: 'secondary' }
 
 const emptyFilters = () => ({
-  search: '', appliedPosition: '', department: '', project: '',
-  fullName: '', fromDate: '', toDate: '', owner: '', status: [],
+  search: '', project: '', fullName: '', fromDate: '', toDate: '', owner: '', status: '',
 })
 
 const draft = reactive(emptyFilters())
 const applied = ref(emptyFilters())
 const showFilters = ref(window.innerWidth >= 768) // mobile: thu gọn sẵn để thấy bảng
-const showStatus = ref(false)
 const page = ref(1)
 const limit = ref(10)
 const sort = ref({ key: 'applicationDate', order: 'desc' })
@@ -134,6 +318,11 @@ const selected = ref(new Set())
 const uniq = (key) => [...new Set(CANDIDATES.value.map((c) => c[key]).filter(Boolean))]
 const projectOptions = computed(() => uniq('project'))
 const ownerOptions = computed(() => uniq('owner'))
+const statusOptions = computed(() => (
+  isWorker.value
+    ? ['Sẵn sàng đi làm', 'Đang làm việc', 'PV trượt', 'Tạm nghỉ', 'Đã nghỉ việc']
+    : ['Sẵn sàng nhận việc', 'Đang làm việc', 'Tạm nghỉ', 'PV trượt', 'Đã nghỉ việc']
+))
 
 const norm = (s) => String(s ?? '').toLowerCase()
 const toIso = (d) => d // applicationDate đã ở dạng yyyy-mm-dd
@@ -142,15 +331,13 @@ const filtered = computed(() => {
   const f = applied.value
   const q = norm(f.search)
   return CANDIDATES.value.filter((c) => {
-    if (q && ![c.fullName, c.project, c.appliedPosition, c.department].some((v) => norm(v).includes(q))) return false
-    if (f.appliedPosition && !norm(c.appliedPosition).includes(norm(f.appliedPosition))) return false
-    if (f.department && !norm(c.department).includes(norm(f.department))) return false
+    if (q && ![c.fullName, c.project, c.phone, c.owner, c.status].some((v) => norm(v).includes(q))) return false
     if (f.project && c.project !== f.project) return false
     if (f.fullName && !norm(c.fullName).includes(norm(f.fullName))) return false
     if (f.owner && c.owner !== f.owner) return false
     if (f.fromDate && toIso(c.applicationDate) < f.fromDate) return false
     if (f.toDate && toIso(c.applicationDate) > f.toDate) return false
-    if (f.status.length && !f.status.includes(c.status)) return false
+    if (f.status && c.status !== f.status) return false
     return true
   })
 })
@@ -159,11 +346,11 @@ const sorted = computed(() => {
   const { key, order } = sort.value
   const sortField = key === 'applicationDate' ? 'createdAt' : key
   const dir = order === 'asc' ? 1 : -1
-  return [...filtered.value].sort((a, b) => (a[key] > b[key] ? 1 : a[key] < b[key] ? -1 : 0) * dir)
   return [...filtered.value].sort((a, b) => {
     const va = a[sortField] ?? ''
     const vb = b[sortField] ?? ''
-    return (va > vb ? 1 : va < vb ? -1 : 0) * dir
+    if (va !== vb) return (va > vb ? 1 : -1) * dir
+    return (a.id > b.id ? 1 : a.id < b.id ? -1 : 0) * dir
   })
 })
 
@@ -178,11 +365,11 @@ const pageNumbers = computed(() => {
 const summary = computed(() => {
   const count = (...keys) => filtered.value.filter((c) => keys.includes(c.status)).length
   return [
-    { label: 'CV', value: count('cv'), cls: 'text-secondary' },
-    { label: 'RP', value: count('report_not_sent', 'report_sent', 'report_ng'), cls: 'text-primary' },
-    { label: 'PV', value: count('wait_interview', 'interview_passed'), cls: 'text-info' },
-    { label: 'Đợi OB', value: count('wait_ob'), cls: 'text-warning' },
-    { label: 'Đã OB', value: count('onboarded'), cls: 'text-success' },
+    { label: 'Đang làm việc', value: count('Đang làm việc'), cls: 'text-success' },
+    { label: 'Sẵn sàng', value: count('Sẵn sàng nhận việc', 'Sẵn sàng đi làm'), cls: 'text-primary' },
+    { label: 'Tạm nghỉ', value: count('Tạm nghỉ'), cls: 'text-warning' },
+    { label: 'PV trượt', value: count('PV trượt'), cls: 'text-danger' },
+    { label: 'Đã nghỉ việc', value: count('Đã nghỉ việc'), cls: 'text-secondary' },
   ]
 })
 
@@ -192,18 +379,13 @@ const activeFilterCount = computed(() =>
 const allPageSelected = computed(() => rows.value.length > 0 && rows.value.every((r) => selected.value.has(r.id)))
 
 function applyFilters() {
-  applied.value = { ...draft, status: [...draft.status] }
+  applied.value = { ...draft }
   page.value = 1
   selected.value = new Set()
 }
 function clearFilters() {
   Object.assign(draft, emptyFilters())
   applyFilters()
-}
-function toggleStatus(key) {
-  const i = draft.status.indexOf(key)
-  if (i >= 0) draft.status.splice(i, 1)
-  else draft.status.push(key)
 }
 function setSort(key) {
   sort.value = sort.value.key === key
@@ -269,7 +451,14 @@ const columns = computed(() => {
         <p class="gt-page-sub">{{ filtered.length }} {{ title.toLowerCase() }}</p>
       </div>
       <div class="d-flex flex-wrap gap-2">
-        <button type="button" class="btn btn-outline-success btn-sm"><i class="bi bi-download me-1" />Export</button>
+        <button
+          type="button"
+          class="btn btn-outline-success btn-sm"
+          :disabled="!sorted.length"
+          @click="exportToExcel"
+        >
+          <i class="bi bi-file-earmark-excel me-1" />Xuất dữ liệu
+        </button>
         <button v-if="canCreatePerson()" type="button" class="btn btn-success btn-sm" @click="openAddModal"><i class="bi bi-plus-lg me-1" />Thêm {{ title.toLowerCase() }}</button>
       </div>
     </div>
@@ -290,16 +479,15 @@ const columns = computed(() => {
             <label class="form-label">Tìm kiếm tổng quát</label>
             <div class="input-group">
               <span class="input-group-text"><i class="bi bi-search" /></span>
-              <input v-model="draft.search" class="form-control" placeholder="Tên, dự án, vị trí..." />
+              <input v-model="draft.search" class="form-control" placeholder="Tên, dự án, SĐT..." />
             </div>
           </div>
           <div class="col-12 col-md-6 col-xl-3">
-            <label class="form-label">Vị trí ứng tuyển</label>
-            <input v-model="draft.appliedPosition" class="form-control" />
-          </div>
-          <div class="col-12 col-md-6 col-xl-3">
-            <label class="form-label">Bộ phận</label>
-            <input v-model="draft.department" class="form-control" />
+            <label class="form-label">Trạng thái</label>
+            <select v-model="draft.status" class="form-select" :class="{ 'is-empty': !draft.status }">
+              <option value="">Tất cả</option>
+              <option v-for="st in statusOptions" :key="st" :value="st">{{ st }}</option>
+            </select>
           </div>
           <div class="col-12 col-md-6 col-xl-3">
             <label class="form-label">Dự án</label>
@@ -321,30 +509,11 @@ const columns = computed(() => {
             <input v-model="draft.toDate" type="date" class="form-control" :class="{ 'is-empty': !draft.toDate }" />
           </div>
           <div class="col-12 col-md-6 col-xl-3">
-            <label class="form-label">Owner</label>
+            <label class="form-label">Người phụ trách</label>
             <select v-model="draft.owner" class="form-select" :class="{ 'is-empty': !draft.owner }">
               <option value="">Tất cả</option>
               <option v-for="o in ownerOptions" :key="o" :value="o">{{ o }}</option>
             </select>
-          </div>
-
-          <div class="col-12">
-            <button type="button" class="btn btn-link btn-sm p-0 gt-status-toggle" @click="showStatus = !showStatus">
-              <i class="bi" :class="showStatus ? 'bi-dash-square' : 'bi-plus-square'" />
-              Trạng thái <span v-if="draft.status.length">({{ draft.status.length }})</span>
-            </button>
-            <div v-show="showStatus || draft.status.length" class="gt-status-chips mt-2">
-              <button
-                v-for="(info, key) in CANDIDATE_STATUS"
-                :key="key"
-                type="button"
-                class="gt-chip"
-                :class="{ active: draft.status.includes(key) }"
-                @click="toggleStatus(key)"
-              >
-                <i v-if="draft.status.includes(key)" class="bi bi-check-lg" /> {{ info.label }}
-              </button>
-            </div>
           </div>
         </div>
 
@@ -440,9 +609,8 @@ const columns = computed(() => {
               </td>
               <td class="nw">{{ r.owner }}</td>
               <td class="text-nowrap gt-col-actions" @click.stop>
-                <button type="button" class="gt-row-btn" title="Xem" @click="openEditPerson(r)"><i class="bi bi-eye" /></button>
                 <button v-if="canEditOwned(r.ownerId)" type="button" class="gt-row-btn" title="Sửa" @click="openEditPerson(r)"><i class="bi bi-pencil-square" /></button>
-                <button v-if="canDelete()" type="button" class="gt-row-btn text-danger" title="Xóa"><i class="bi bi-trash" /></button>
+                <button v-if="canDelete()" type="button" class="gt-row-btn text-danger" title="Xóa" @click="handleDeletePerson(r)"><i class="bi bi-trash" /></button>
               </td>
             </tr>
             <tr v-if="!rows.length">

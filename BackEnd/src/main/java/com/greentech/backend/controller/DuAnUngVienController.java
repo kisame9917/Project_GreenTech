@@ -34,11 +34,13 @@ public class DuAnUngVienController {
     public ResponseEntity<List<DuAnUngVienResponse>> getAll(
             @RequestParam(required = false) String maNhaMay
     ) {
+        boolean isHr = currentUserHelper.requireCurrentUser().isHr();
         List<DuAnUngVien> list = (maNhaMay != null && !maNhaMay.isBlank())
                 ? duAnUngVienService.getByNhaMay(maNhaMay)
                 : duAnUngVienService.getAll();
 
         List<DuAnUngVienResponse> result = list.stream()
+                .filter(d -> !isHr || Boolean.TRUE.equals(d.getTrangThai()))
                 .map(DuAnUngVienResponse::fromEntity)
                 .toList();
         return ResponseEntity.ok(result);

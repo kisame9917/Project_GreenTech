@@ -2,7 +2,10 @@
 import { computed, onMounted, reactive, ref } from 'vue'
 import FilterPanel from '../shared/FilterPanel.vue'
 import DataTableCard from '../shared/DataTableCard.vue'
-import { isAdmin } from '../../utils/auth.js'
+import AddFactoryModal from './AddFactoryModal.vue'
+import { isAdmin, isHr } from '../../utils/auth.js'
+import { showToast } from '../../utils/toast.js'
+import { confirmDialog } from '../../utils/confirm.js'
 
 const props = defineProps({
   title: { type: String, default: '' }, // do router truyền vào (Header dùng), không hiển thị ở đây
@@ -15,6 +18,18 @@ const props = defineProps({
 
 const fetchedItems = ref([])
 const isFetching = ref(false)
+const showAddFactoryModal = ref(false)
+const editingFactory = ref(null)
+
+function openAddFactory() {
+  editingFactory.value = null
+  showAddFactoryModal.value = true
+}
+
+function openEditFactory(row) {
+  editingFactory.value = row.raw || null
+  showAddFactoryModal.value = true
+}
 
 function mapFactory(item) {
   return {
@@ -27,14 +42,15 @@ function mapFactory(item) {
     contactPhone: '—',
     taxCode: '—',
     status: item.trangThaiHopTac ? 'active' : 'inactive',
+    raw: item,
   }
 }
 
-onMounted(async () => {
+async function loadFactories() {
   if (props.items.length > 0) return
   isFetching.value = true
   try {
-    const res = await fetch('/api/nha-may')
+    const res = await fetch('/api/nha-may', { credentials: 'include' })
     if (!res.ok) throw new Error(`HTTP ${res.status}`)
     const data = await res.json()
     fetchedItems.value = Array.isArray(data) ? data.map(mapFactory) : []
@@ -43,9 +59,53 @@ onMounted(async () => {
   } finally {
     isFetching.value = false
   }
-})
+}
 
-const allItems = computed(() => (props.items.length > 0 ? props.items : fetchedItems.value))
+function handleFactorySaved(saved) {
+  if (saved?.maNhaMay) {
+    const mapped = mapFactory(saved)
+    const idx = fetchedItems.value.findIndex((item) => item.id === mapped.id)
+    if (idx >= 0) {
+      fetchedItems.value[idx] = mapped
+    } else {
+      fetchedItems.value = [mapped, ...fetchedItems.value]
+    }
+  } else {
+    loadFactories()
+  }
+}
+
+async function handleDeleteFactory(row) {
+  if (!isAdmin()) return
+  const ok = await confirmDialog({
+    title: 'Xóa nhà máy',
+    message: `Bạn có chắc muốn xóa nhà máy "${row.companyName}" (#${row.id})?`,
+    confirmText: 'Xóa',
+  })
+  if (!ok) return
+
+  try {
+    const res = await fetch(`/api/nha-may/${encodeURIComponent(row.id)}`, {
+      method: 'DELETE',
+      credentials: 'include',
+    })
+    if (!res.ok) {
+      const data = await res.json().catch(() => ({}))
+      throw new Error(data.message || `Không thể xóa nhà máy (HTTP ${res.status})`)
+    }
+    fetchedItems.value = fetchedItems.value.filter((item) => item.id !== row.id)
+    showToast(`Đã xóa nhà máy "${row.companyName}".`)
+  } catch (err) {
+    showToast(err.message || 'Xóa nhà máy thất bại.', 'danger')
+  }
+}
+
+onMounted(loadFactories)
+
+const allItems = computed(() => {
+  const list = props.items.length > 0 ? props.items : fetchedItems.value
+  return isHr() ? list.filter((c) => c.status === 'active') : list
+})
 const isLoading = computed(() => props.loading || isFetching.value)
 
 const STATUS = {
@@ -74,12 +134,11 @@ function apply() { applied.value = { ...draft } }
 function clear() { Object.assign(draft, empty()); apply() }
 
 const columns = [
+  { key: 'id', label: 'Mã nhà máy', sortable: true, nowrap: true },
   { key: 'companyName', label: 'Nhà máy', sortable: true, nowrap: true },
   { key: 'industry', label: 'Ngành', nowrap: true },
   { key: 'area', label: 'Khu vực', nowrap: true },
   { key: 'contactName', label: 'Liên hệ', nowrap: true },
-  { key: 'contactPhone', label: 'Điện thoại', nowrap: true },
-  { key: 'taxCode', label: 'MST', nowrap: true },
   { key: 'status', label: 'Trạng thái' },
 ]
 </script>
@@ -92,7 +151,7 @@ const columns = [
         <p class="gt-page-sub">{{ filtered.length }} nhà máy · Doanh nghiệp / khách hàng tuyển dụng</p>
       </div>
       <div class="d-flex flex-wrap gap-2">
-        <button v-if="isAdmin()" type="button" class="btn btn-success btn-sm"><i class="bi bi-plus-lg me-1" />Thêm nhà máy</button>
+        <button v-if="isAdmin()" type="button" class="btn btn-success btn-sm" @click="openAddFactory"><i class="bi bi-plus-lg me-1" />Thêm nhà máy</button>
       </div>
     </div>
 
@@ -123,11 +182,18 @@ const columns = [
       :loading="isLoading"
       entity="nhà máy"
       empty-text="Chưa có nhà máy."
-      :default-sort="{ key: 'companyName', order: 'asc' }"
+      :default-sort="{ key: 'id', order: 'desc' }"
+      clickable
+      @row-click="openEditFactory"
+      @view="openEditFactory"
+      @edit="openEditFactory"
+      @delete="handleDeleteFactory"
     >
+      <template #cell-id="{ row }">
+        <span class="text-muted font-monospace small">{{ row.id }}</span>
+      </template>
       <template #cell-companyName="{ row }">
         <a href="#" class="gt-link" @click.prevent>{{ row.companyName }}</a>
-        <div class="small text-muted fw-normal">{{ row.shortName }}</div>
       </template>
       <template #cell-status="{ row }">
         <span v-if="STATUS[row.status]" class="badge gt-status" :class="`gt-status-${STATUS[row.status].tone}`">
@@ -136,5 +202,12 @@ const columns = [
         <span v-else>—</span>
       </template>
     </DataTableCard>
+
+    <AddFactoryModal
+      :open="showAddFactoryModal"
+      :factory="editingFactory"
+      @close="showAddFactoryModal = false"
+      @saved="handleFactorySaved"
+    />
   </div>
 </template>

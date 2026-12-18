@@ -25,7 +25,10 @@ public class NhaMayController {
 
     @GetMapping
     public List<NhaMay> listFactories() {
-        return nhaMayService.getAll();
+        boolean isHr = currentUserHelper.requireCurrentUser().isHr();
+        return nhaMayService.getAll().stream()
+                .filter(nm -> !isHr || Boolean.TRUE.equals(nm.getTrangThaiHopTac()))
+                .toList();
     }
 
     @GetMapping("/{id}")

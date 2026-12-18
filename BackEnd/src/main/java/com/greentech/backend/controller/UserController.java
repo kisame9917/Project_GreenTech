@@ -31,8 +31,8 @@ public class UserController {
     @GetMapping
     public List<LoginResponse> listUsers() {
         currentUserHelper.requireAdmin();
-        return userService.getAll().stream()
-                .filter(u -> !"ADMIN".equalsIgnoreCase(u.getMaVaiTro()))
+        return userService.getAllForAdmin().stream()
+                .filter(u -> u.getMaVaiTro() == null || !"ADMIN".equalsIgnoreCase(u.getMaVaiTro().trim()))
                 .map(LoginResponse::fromUser)
                 .toList();
     }

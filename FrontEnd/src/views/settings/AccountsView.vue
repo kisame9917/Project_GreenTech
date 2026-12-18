@@ -3,7 +3,10 @@ import { computed, onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import FilterPanel from '../shared/FilterPanel.vue'
 import DataTableCard from '../shared/DataTableCard.vue'
+import EditAccountModal from './EditAccountModal.vue'
 import { clearAuthUser, isAdmin } from '../../utils/auth.js'
+import { showToast } from '../../utils/toast.js'
+import { confirmDialog } from '../../utils/confirm.js'
 
 const router = useRouter()
 
@@ -25,6 +28,59 @@ const accounts = ref([])
 const loading = ref(false)
 const fetchError = ref('')
 const savingIds = ref(new Set())
+const showEditModal = ref(false)
+const editingAccount = ref(null)
+
+function openAddAccount() {
+  editingAccount.value = null
+  showEditModal.value = true
+}
+
+function openEditAccount(row) {
+  editingAccount.value = row
+  showEditModal.value = true
+}
+
+function handleAccountSaved(updated) {
+  const mapped = mapAccount(updated)
+  const idx = accounts.value.findIndex((a) => a.id === mapped.id)
+  if (idx >= 0) {
+    accounts.value[idx] = mapped
+  } else {
+    loadAccounts()
+  }
+}
+
+async function handleDeleteAccount(row) {
+  if (!isAdmin()) return
+  const ok = await confirmDialog({
+    title: 'Xóa tài khoản',
+    message: `Bạn có chắc muốn xóa tài khoản "${row.fullName}" (#${row.code})?`,
+    confirmText: 'Xóa',
+  })
+  if (!ok) return
+
+  fetchError.value = ''
+  try {
+    const res = await fetch(`/api/users/${encodeURIComponent(row.id)}`, {
+      method: 'DELETE',
+      credentials: 'include',
+    })
+    if (res.status === 401) {
+      clearAuthUser()
+      router.replace('/login')
+      return
+    }
+    if (!res.ok) {
+      const data = await res.json().catch(() => ({}))
+      throw new Error(data.message || `Không thể xóa tài khoản (HTTP ${res.status})`)
+    }
+    accounts.value = accounts.value.filter((a) => a.id !== row.id)
+    showToast(`Đã xóa tài khoản "${row.fullName}".`)
+  } catch (err) {
+    fetchError.value = err.message || 'Xóa tài khoản thất bại.'
+  }
+}
 
 const empty = () => ({ search: '', role: '', status: '' })
 const draft = reactive(empty())
@@ -37,7 +93,7 @@ function mapAccount(item) {
     fullName: item.hoTen || '',
     username: item.tenDangNhap || '',
     phone: item.soDienThoai || '—',
-    role: (item.maVaiTro || 'HR').toUpperCase(),
+    role: String(item.maVaiTro || 'HR').trim().toUpperCase(),
     status: item.trangThai ? 'active' : 'inactive',
   }
 }
@@ -148,7 +204,7 @@ const columns = [
         <p class="gt-page-sub">{{ filtered.length }} tài khoản · Cài đặt người dùng và phân quyền hệ thống</p>
       </div>
       <div class="d-flex flex-wrap gap-2">
-        <button v-if="isAdmin()" type="button" class="btn btn-success btn-sm">
+        <button v-if="isAdmin()" type="button" class="btn btn-success btn-sm" @click="openAddAccount">
           <i class="bi bi-person-plus me-1" />Thêm tài khoản
         </button>
       </div>
@@ -186,9 +242,13 @@ const columns = [
       :rows="filtered"
       :columns="columns"
       :loading="loading"
+      :clickable="true"
       entity="tài khoản"
       empty-text="Chưa có tài khoản."
-      :default-sort="{ key: 'code', order: 'asc' }"
+      :default-sort="{ key: 'role', order: 'desc' }"
+      @row-click="openEditAccount"
+      @edit="openEditAccount"
+      @delete="handleDeleteAccount"
     >
       <template #cell-code="{ row }">
         <span class="text-muted font-monospace small">#{{ row.code }}</span>
@@ -201,6 +261,7 @@ const columns = [
           class="form-select form-select-sm gt-role-select"
           :value="row.role"
           :disabled="savingIds.has(row.id)"
+          @click.stop
           @change="handleRoleChange(row, $event.target.value)"
         >
           <option v-for="(info, key) in ROLE_META" :key="key" :value="key">{{ info.label }}</option>
@@ -213,13 +274,20 @@ const columns = [
           :class="`gt-status-${(STATUS_META[row.status] || { tone: 'secondary' }).tone}`"
           :disabled="savingIds.has(row.id)"
           title="Bấm để chuyển trạng thái"
-          @click="handleToggleStatus(row)"
+          @click.stop="handleToggleStatus(row)"
         >
           <span v-if="savingIds.has(row.id)" class="spinner-border spinner-border-sm me-1" />
           {{ (STATUS_META[row.status] || { label: '—' }).label }}
         </button>
       </template>
     </DataTableCard>
+
+    <EditAccountModal
+      :open="showEditModal"
+      :account="editingAccount"
+      @close="showEditModal = false"
+      @saved="handleAccountSaved"
+    />
   </div>
 </template>
 

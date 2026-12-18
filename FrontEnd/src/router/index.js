@@ -1,14 +1,14 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import MainLayout from '../layouts/MainLayout.vue'
-import PlaceholderView from '../views/PlaceholderView.vue'
-import DashboardView from '../views/dashboard/DashboardView.vue'
-import ReportsView from '../views/reports/ReportsView.vue'
-import PeopleListView from '../views/people/PeopleListView.vue'
-import ProjectsView from '../views/projects/ProjectsView.vue'
-import FactoriesView from '../views/factories/FactoriesView.vue'
-import AccountsView from '../views/settings/AccountsView.vue'
 import LoginView from '../views/auth/LoginView.vue'
 import { isAdmin, isAuthenticated } from '../utils/auth.js'
+
+const DashboardView = () => import('../views/dashboard/DashboardView.vue')
+const ReportsView = () => import('../views/reports/ReportsView.vue')
+const PeopleListView = () => import('../views/people/PeopleListView.vue')
+const ProjectsView = () => import('../views/projects/ProjectsView.vue')
+const FactoriesView = () => import('../views/factories/FactoriesView.vue')
+const AccountsView = () => import('../views/settings/AccountsView.vue')
 
 const routes = [
   {

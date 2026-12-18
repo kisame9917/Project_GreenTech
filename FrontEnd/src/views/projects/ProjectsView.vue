@@ -3,7 +3,11 @@ import { computed, reactive, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import FilterPanel from '../shared/FilterPanel.vue'
 import DataTableCard from '../shared/DataTableCard.vue'
-import { clearAuthUser, isAdmin } from '../../utils/auth.js'
+import AddCandidateProjectModal from './AddCandidateProjectModal.vue'
+import AddWorkerProjectModal from './AddWorkerProjectModal.vue'
+import { clearAuthUser, isAdmin, isHr } from '../../utils/auth.js'
+import { showToast } from '../../utils/toast.js'
+import { confirmDialog } from '../../utils/confirm.js'
 
 const router = useRouter()
 
@@ -22,6 +26,77 @@ const fetchedItems = ref([])
 const isFetching = ref(false)
 const savingIds = ref(new Set())
 const actionError = ref('')
+const showAddCandidateProjectModal = ref(false)
+const editingCandidateProject = ref(null)
+const showAddWorkerProjectModal = ref(false)
+const editingWorkerProject = ref(null)
+
+function openAddProjectModal() {
+  if (props.projectType === 'candidate') {
+    editingCandidateProject.value = null
+    showAddCandidateProjectModal.value = true
+  } else if (props.projectType === 'worker') {
+    editingWorkerProject.value = null
+    showAddWorkerProjectModal.value = true
+  }
+}
+
+function openEditProject(row) {
+  if (props.projectType === 'candidate') {
+    editingCandidateProject.value = row.raw || null
+    showAddCandidateProjectModal.value = true
+  } else if (props.projectType === 'worker') {
+    editingWorkerProject.value = row.raw || null
+    showAddWorkerProjectModal.value = true
+  }
+}
+
+function handleProjectSaved(saved) {
+  if (saved?.maDuAn) {
+    const mapped = mapProject(saved)
+    const idx = fetchedItems.value.findIndex((item) => item.id === mapped.id)
+    if (idx >= 0) {
+      fetchedItems.value[idx] = mapped
+    } else {
+      fetchedItems.value = [mapped, ...fetchedItems.value]
+    }
+  } else {
+    loadData()
+  }
+}
+
+async function handleDeleteProject(row) {
+  if (!isAdmin()) return
+  const endpoint = getEndpoint()
+  if (!endpoint) return
+  const ok = await confirmDialog({
+    title: 'Xóa dự án',
+    message: `Bạn có chắc muốn xóa dự án "${row.name}" (#${row.id})?`,
+    confirmText: 'Xóa',
+  })
+  if (!ok) return
+
+  actionError.value = ''
+  try {
+    const res = await fetch(`${endpoint}/${encodeURIComponent(row.id)}`, {
+      method: 'DELETE',
+      credentials: 'include',
+    })
+    if (res.status === 401) {
+      clearAuthUser()
+      router.replace('/login')
+      return
+    }
+    if (!res.ok) {
+      const data = await res.json().catch(() => ({}))
+      throw new Error(data.message || `Không thể xóa dự án (HTTP ${res.status})`)
+    }
+    fetchedItems.value = fetchedItems.value.filter((item) => item.id !== row.id)
+    showToast(`Đã xóa dự án "${row.name}".`)
+  } catch (err) {
+    actionError.value = err.message || 'Xóa dự án thất bại.'
+  }
+}
 
 function getEndpoint() {
   return props.projectType === 'candidate'
@@ -47,12 +122,14 @@ function mapProject(item) {
     industry: item.nganhNgheSanXuat || '—',
     pl: item.dauMoiLienHe || '—',
     classification: item.maDuAn || '—',
+    hinhThuc: item.hinhThuc,
     cv: 0,
     rp: 0,
     waitOb: 0,
     ob: 0,
     updatedAt: '',
     status: item.trangThai ? 'running' : 'closed',
+    raw: item,
   }
 }
 
@@ -120,7 +197,10 @@ watch(() => props.projectType, () => {
   loadData()
 }, { immediate: true })
 
-const allItems = computed(() => (props.items.length > 0 ? props.items : fetchedItems.value))
+const allItems = computed(() => {
+  const list = props.items.length > 0 ? props.items : fetchedItems.value
+  return isHr() ? list.filter((p) => p.status === 'running') : list
+})
 const isLoading = computed(() => props.loading || isFetching.value)
 
 const PROFILE = {
@@ -135,7 +215,7 @@ const STATUS = {
   closed: { label: 'Đã đóng', tone: 'secondary' },
 }
 
-const empty = () => ({ search: '', area: '', status: '' })
+const empty = () => ({ search: '', area: '', status: '', hinhThuc: '' })
 const draft = reactive(empty())
 const applied = ref(empty())
 
@@ -147,38 +227,51 @@ const filtered = computed(() => {
     if (q && ![p.name, p.client, p.area].some((v) => norm(v).includes(q))) return false
     if (f.area && !norm(p.area).includes(norm(f.area))) return false
     if (f.status && p.status !== f.status) return false
+    if (props.projectType === 'worker' && f.hinhThuc) {
+      const isOfficial = p.hinhThuc !== false
+      if (f.hinhThuc === 'official' && !isOfficial) return false
+      if (f.hinhThuc === 'seasonal' && isOfficial) return false
+    }
     return true
   })
 })
 const activeCount = computed(() => Object.values(applied.value).filter(Boolean).length)
 
-const sum = (k) => filtered.value.reduce((n, p) => n + (Number(p[k]) || 0), 0)
-const stats = computed(() => [
-  { label: 'Tổng dự án', value: filtered.value.length, icon: 'bi-kanban', tone: 'brand' },
-  { label: 'Đang chạy', value: filtered.value.filter((p) => p.status === 'running').length, icon: 'bi-play-circle', tone: 'green' },
-  { label: 'Tổng CV', value: sum('cv'), icon: 'bi-person-lines-fill', tone: 'blue' },
-  { label: 'RP', value: sum('rp'), icon: 'bi-file-earmark-text', tone: 'amber' },
-  { label: 'Wait OB', value: sum('waitOb'), icon: 'bi-hourglass-split', tone: 'amber' },
-  { label: 'OB', value: sum('ob'), icon: 'bi-person-check', tone: 'green' },
-])
+const stats = computed(() => {
+  const base = [
+    { label: 'Tổng dự án', value: filtered.value.length, icon: 'bi-kanban', tone: 'brand' },
+    { label: 'Đang chạy', value: filtered.value.filter((p) => p.status === 'running').length, icon: 'bi-play-circle', tone: 'green' },
+    { label: 'Đã đóng', value: filtered.value.filter((p) => p.status === 'closed').length, icon: 'bi-stop-circle', tone: 'amber' },
+  ]
+  if (props.projectType === 'worker') {
+    base.push(
+      { label: 'Chính thức', value: filtered.value.filter((p) => p.hinhThuc !== false).length, icon: 'bi-briefcase', tone: 'blue' },
+      { label: 'Thời vụ', value: filtered.value.filter((p) => p.hinhThuc === false).length, icon: 'bi-clock-history', tone: 'amber' },
+    )
+  }
+  return base
+})
 
 function apply() { applied.value = { ...draft } }
 function clear() { Object.assign(draft, empty()); apply() }
 const fmtDate = (iso) => (iso ? iso.split('-').reverse().join('/') : '—')
 
-const columns = [
-  { key: 'name', label: 'Dự án', sortable: true, nowrap: true },
-  { key: 'area', label: 'Khu vực', nowrap: true },
-  { key: 'industry', label: 'Ngành', nowrap: true },
-  { key: 'pl', label: 'PL' },
-  { key: 'classification', label: 'Phân loại', nowrap: true },
-  { key: 'cv', label: 'CV' },
-  { key: 'rp', label: 'RP' },
-  { key: 'waitOb', label: 'Wait OB', nowrap: true },
-  { key: 'ob', label: 'OB' },
-  { key: 'updatedAt', label: 'Cập nhật', sortable: true, nowrap: true },
-  { key: 'status', label: 'Trạng thái' },
-]
+const columns = computed(() => {
+  const base = [
+    { key: 'classification', label: 'Mã dự án', nowrap: true },
+    { key: 'name', label: 'Dự án', sortable: true, nowrap: true },
+  ]
+  if (props.projectType === 'worker') {
+    base.push({ key: 'hinhThuc', label: 'Hình thức', nowrap: true })
+  }
+  base.push(
+    { key: 'area', label: 'Khu vực', nowrap: true },
+    { key: 'industry', label: 'Ngành nghề', nowrap: true },
+    { key: 'pl', label: 'Đầu mối liên hệ' },
+    { key: 'status', label: 'Trạng thái' },
+  )
+  return base
+})
 </script>
 
 <template>
@@ -189,8 +282,7 @@ const columns = [
         <p class="gt-page-sub">Quản lý dự án dành cho {{ profile.who }}</p>
       </div>
       <div class="d-flex flex-wrap gap-2">
-        <button type="button" class="btn btn-outline-success btn-sm"><i class="bi bi-download me-1" />Xuất dữ liệu</button>
-        <button v-if="isAdmin()" type="button" class="btn btn-success btn-sm"><i class="bi bi-plus-lg me-1" />Thêm dự án mới</button>
+        <button v-if="isAdmin()" type="button" class="btn btn-success btn-sm" @click="openAddProjectModal"><i class="bi bi-plus-lg me-1" />Thêm dự án mới</button>
       </div>
     </div>
 
@@ -205,16 +297,24 @@ const columns = [
     </div>
 
     <FilterPanel :active-count="activeCount" @apply="apply" @clear="clear">
-      <div class="col-12 col-md-6 col-xl-6">
+      <div class="col-12 col-md-6" :class="projectType === 'worker' ? 'col-xl-4' : 'col-xl-6'">
         <label class="form-label">Tìm kiếm</label>
         <div class="input-group">
           <span class="input-group-text"><i class="bi bi-search" /></span>
           <input v-model="draft.search" class="form-control" placeholder="Dự án / công ty / địa điểm" />
         </div>
       </div>
-      <div class="col-12 col-md-6 col-xl-3">
+      <div class="col-12 col-md-6" :class="projectType === 'worker' ? 'col-xl-3' : 'col-xl-3'">
         <label class="form-label">Khu vực</label>
         <input v-model="draft.area" class="form-control" />
+      </div>
+      <div v-if="projectType === 'worker'" class="col-12 col-md-6 col-xl-2">
+        <label class="form-label">Hình thức</label>
+        <select v-model="draft.hinhThuc" class="form-select" :class="{ 'is-empty': !draft.hinhThuc }">
+          <option value="">Tất cả</option>
+          <option value="official">Chính thức</option>
+          <option value="seasonal">Thời vụ</option>
+        </select>
       </div>
       <div class="col-12 col-md-6 col-xl-3">
         <label class="form-label">Trạng thái</label>
@@ -231,13 +331,25 @@ const columns = [
       :loading="isLoading"
       entity="dự án"
       empty-text="Chưa có dự án."
-      :default-sort="{ key: 'updatedAt', order: 'desc' }"
+      :default-sort="{ key: 'id', order: 'desc' }"
+      clickable
+      @row-click="openEditProject"
+      @view="openEditProject"
+      @edit="openEditProject"
+      @delete="handleDeleteProject"
     >
       <template #cell-name="{ row }">
         <a href="#" class="gt-link" @click.prevent>{{ row.name }}</a>
         <div class="small text-muted fw-normal">{{ row.client }}</div>
       </template>
-      <template #cell-updatedAt="{ row }">{{ fmtDate(row.updatedAt) }}</template>
+      <template #cell-hinhThuc="{ row }">
+        <span
+          class="badge gt-status"
+          :class="row.hinhThuc === false ? 'gt-status-warning' : 'gt-status-info'"
+        >
+          {{ row.hinhThuc === false ? 'Thời vụ' : 'Chính thức' }}
+        </span>
+      </template>
       <template #cell-status="{ row }">
         <button
           v-if="STATUS[row.status] && isAdmin()"
@@ -246,7 +358,7 @@ const columns = [
           :class="`gt-status-${STATUS[row.status].tone}`"
           :disabled="savingIds.has(row.id)"
           title="Bấm để chuyển trạng thái"
-          @click="handleToggleStatus(row)"
+          @click.stop="handleToggleStatus(row)"
         >
           <span v-if="savingIds.has(row.id)" class="spinner-border spinner-border-sm me-1" />
           {{ STATUS[row.status].label }}
@@ -257,6 +369,20 @@ const columns = [
         <span v-else>—</span>
       </template>
     </DataTableCard>
+
+    <AddCandidateProjectModal
+      :open="showAddCandidateProjectModal"
+      :project="editingCandidateProject"
+      @close="showAddCandidateProjectModal = false"
+      @saved="handleProjectSaved"
+    />
+
+    <AddWorkerProjectModal
+      :open="showAddWorkerProjectModal"
+      :project="editingWorkerProject"
+      @close="showAddWorkerProjectModal = false"
+      @saved="handleProjectSaved"
+    />
   </div>
 </template>
 

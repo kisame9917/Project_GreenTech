@@ -1,6 +1,7 @@
 <script setup>
 // Bảng dùng chung: sắp xếp, phân trang, chọn dòng. Dữ liệu (rows) do trang cha cung cấp.
 import { computed, ref, watch } from 'vue'
+import { canDelete } from '../../utils/auth.js'
 
 const props = defineProps({
   rows: { type: Array, default: () => [] },
@@ -11,6 +12,7 @@ const props = defineProps({
   emptyText: { type: String, default: 'Chưa có dữ liệu.' },
   defaultSort: { type: Object, default: () => ({ key: '', order: 'desc' }) },
   rowKey: { type: String, default: 'id' },
+  clickable: { type: Boolean, default: false },
 })
 
 const page = ref(1)
@@ -22,7 +24,14 @@ const sorted = computed(() => {
   const { key, order } = sort.value
   if (!key) return props.rows
   const dir = order === 'asc' ? 1 : -1
-  return [...props.rows].sort((a, b) => (a[key] > b[key] ? 1 : a[key] < b[key] ? -1 : 0) * dir)
+  return [...props.rows].sort((a, b) => {
+    const va = a[key]
+    const vb = b[key]
+    if (typeof va === 'string' && typeof vb === 'string') {
+      return va.localeCompare(vb, undefined, { numeric: true, sensitivity: 'base' }) * dir
+    }
+    return (va > vb ? 1 : va < vb ? -1 : 0) * dir
+  })
 })
 const totalPages = computed(() => Math.max(1, Math.ceil(sorted.value.length / limit.value)))
 const pageRows = computed(() => sorted.value.slice((page.value - 1) * limit.value, page.value * limit.value))
@@ -57,7 +66,7 @@ function goPage(p) { page.value = Math.min(Math.max(1, p), totalPages.value) }
 function changeLimit() { page.value = 1; selected.value = new Set() }
 
 defineExpose({ selected })
-const emit = defineEmits(['delete-selected'])
+const emit = defineEmits(['delete-selected', 'row-click', 'view', 'edit', 'delete'])
 </script>
 
 <template>
@@ -103,18 +112,22 @@ const emit = defineEmits(['delete-selected'])
           </tr>
         </thead>
         <tbody>
-          <tr v-for="r in pageRows" :key="r[rowKey]" :class="{ 'table-active': selected.has(r[rowKey]) }">
-            <td class="gt-col-check">
+          <tr
+            v-for="r in pageRows"
+            :key="r[rowKey]"
+            :class="{ 'table-active': selected.has(r[rowKey]), 'gt-row-clickable': clickable }"
+            @click="clickable && emit('row-click', r)"
+          >
+            <td class="gt-col-check" @click.stop>
               <input type="checkbox" class="form-check-input" :checked="selected.has(r[rowKey])" @change="toggleRow(r[rowKey])" />
             </td>
             <td v-for="col in columns" :key="col.key" :class="{ nw: col.nowrap }">
               <slot :name="`cell-${col.key}`" :row="r">{{ r[col.key] ?? '—' }}</slot>
             </td>
-            <td class="text-nowrap gt-col-actions">
+            <td class="text-nowrap gt-col-actions" @click.stop>
               <slot name="actions" :row="r">
-                <button type="button" class="gt-row-btn" title="Xem"><i class="bi bi-eye" /></button>
-                <button type="button" class="gt-row-btn" title="Sửa"><i class="bi bi-pencil-square" /></button>
-                <button type="button" class="gt-row-btn text-danger" title="Xóa"><i class="bi bi-trash" /></button>
+                <button type="button" class="gt-row-btn" title="Sửa" @click="emit('edit', r)"><i class="bi bi-pencil-square" /></button>
+                <button v-if="canDelete()" type="button" class="gt-row-btn text-danger" title="Xóa" @click="emit('delete', r)"><i class="bi bi-trash" /></button>
               </slot>
             </td>
           </tr>
@@ -152,3 +165,9 @@ const emit = defineEmits(['delete-selected'])
     </div>
   </section>
 </template>
+
+<style scoped>
+.gt-row-clickable {
+  cursor: pointer;
+}
+</style>

@@ -21,6 +21,11 @@ public class UserService {
     }
 
     @Transactional(readOnly = true)
+    public List<User> getAllForAdmin() {
+        return userRepository.findAll();
+    }
+
+    @Transactional(readOnly = true)
     public User getById(String maNhanVien) {
         return userRepository.findByMaNhanVienAndDaXoaFalse(maNhanVien)
                 .orElseThrow(() -> new EntityNotFoundException("Không tìm thấy nhân viên với mã: " + maNhanVien));

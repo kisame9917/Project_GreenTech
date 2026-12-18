@@ -1,6 +1,9 @@
 <script setup>
 import { computed, reactive, ref, watch } from 'vue'
-import { authUser, canEditOwned, isAdmin, isLeader } from '../../utils/auth.js'
+import { authUser, canEditOwned, isAdmin, isHr, isLeader } from '../../utils/auth.js'
+import { isValidCccd, isValidPhone } from '../../utils/validators.js'
+import { showToast } from '../../utils/toast.js'
+import CccdScannerModal from '../../components/CccdScannerModal.vue'
 
 const props = defineProps({
   open: { type: Boolean, default: false },
@@ -44,6 +47,20 @@ const projects = ref([])
 const activeHrs = ref([])
 const submitting = ref(false)
 const errorMessage = ref('')
+const showCccdScanner = ref(false)
+const scanSuccessMessage = ref('')
+
+function handleCccdScanned(data) {
+  form.soCccd = data.soCccd
+  form.hoTen = data.hoTen
+  form.ngaySinh = data.ngaySinh
+  form.gioiTinh = data.gioiTinh
+  if (data.diaChiCccd) {
+    form.diaChiCccd = data.diaChiCccd
+  }
+  errorMessage.value = ''
+  scanSuccessMessage.value = 'Đã quét CCCD và tự động điền thông tin thành công.'
+}
 
 const canAssignHr = () => isAdmin() || isLeader()
 
@@ -67,7 +84,8 @@ async function loadOptions() {
     }
     const [projRes, hrRes] = await Promise.all(reqs)
     if (projRes?.ok) {
-      projects.value = await projRes.json()
+      const list = await projRes.json()
+      projects.value = isHr() && Array.isArray(list) ? list.filter((p) => p.trangThai !== false) : list
     }
     if (hrRes?.ok) {
       activeHrs.value = await hrRes.json()
@@ -82,6 +100,8 @@ watch(
   (isOpen) => {
     if (isOpen) {
       errorMessage.value = ''
+      scanSuccessMessage.value = ''
+      showCccdScanner.value = false
       if (props.candidate) {
         Object.assign(form, {
           hoTen: props.candidate.hoTen || '',
@@ -112,6 +132,14 @@ async function handleSubmit() {
   errorMessage.value = ''
   if (!form.hoTen.trim() || !form.ngaySinh || !form.soCccd.trim() || !form.soDienThoai.trim()) {
     errorMessage.value = 'Vui lòng nhập đầy đủ Họ tên, Ngày sinh, Số CCCD và Số điện thoại.'
+    return
+  }
+  if (!isValidCccd(form.soCccd)) {
+    errorMessage.value = 'Số CCCD phải gồm đúng 12 chữ số.'
+    return
+  }
+  if (!isValidPhone(form.soDienThoai)) {
+    errorMessage.value = 'Số điện thoại phải gồm đúng 10 chữ số và bắt đầu bằng số 0.'
     return
   }
 
@@ -150,6 +178,7 @@ async function handleSubmit() {
       throw new Error(data.message || `Không thể lưu ứng viên (HTTP ${res.status})`)
     }
 
+    showToast(isEdit.value ? 'Cập nhật ứng viên thành công.' : 'Thêm ứng viên mới thành công.')
     emit('saved', data)
     emit('close')
   } catch (err) {
@@ -174,10 +203,25 @@ async function handleSubmit() {
               {{ isEdit ? 'Cập nhật thông tin hồ sơ nhân sự cấp cao' : 'Nhập đầy đủ thông tin hồ sơ nhân sự cấp cao' }}
             </p>
           </div>
-          <button type="button" class="btn-close" aria-label="Đóng" @click="emit('close')" />
+          <div class="d-flex align-items-center gap-2">
+            <button
+              v-if="!isEdit"
+              type="button"
+              class="btn btn-outline-success btn-sm text-nowrap"
+              @click="showCccdScanner = true"
+            >
+              <i class="bi bi-qr-code-scan me-1" />Quét CCCD
+            </button>
+            <button type="button" class="btn-close" aria-label="Đóng" @click="emit('close')" />
+          </div>
         </div>
 
         <form class="gt-modal-body" @submit.prevent="handleSubmit">
+          <div v-if="scanSuccessMessage" class="alert alert-success py-2 px-3 small mb-3 d-flex align-items-center justify-content-between">
+            <span><i class="bi bi-check-circle me-1" />{{ scanSuccessMessage }}</span>
+            <button type="button" class="btn-close btn-sm" aria-label="Đóng thông báo" @click="scanSuccessMessage = ''" />
+          </div>
+
           <div v-if="errorMessage" class="alert alert-danger py-2 px-3 small mb-3">
             <i class="bi bi-exclamation-circle me-1" />{{ errorMessage }}
           </div>
@@ -213,16 +257,16 @@ async function handleSubmit() {
             </div>
 
             <div class="col-12 col-md-4">
-              <label class="form-label small fw-semibold">Học vấn</label>
-              <select v-model="form.hocVan" class="form-select form-select-sm">
+              <label class="form-label small fw-semibold">Học vấn <span v-if="!isEdit" class="text-danger">*</span></label>
+              <select v-model="form.hocVan" class="form-select form-select-sm" :required="!isEdit">
                 <option value="">-- Chọn học vấn --</option>
                 <option v-for="hv in HOC_VAN_OPTIONS" :key="hv" :value="hv">{{ hv }}</option>
               </select>
             </div>
 
             <div class="col-12 col-md-8">
-              <label class="form-label small fw-semibold">Địa chỉ theo CCCD</label>
-              <input v-model="form.diaChiCccd" type="text" class="form-control form-control-sm" placeholder="Quận/Huyện, Tỉnh/Thành phố" />
+              <label class="form-label small fw-semibold">Địa chỉ theo CCCD <span v-if="!isEdit" class="text-danger">*</span></label>
+              <input v-model="form.diaChiCccd" type="text" class="form-control form-control-sm" placeholder="Quận/Huyện, Tỉnh/Thành phố" :required="!isEdit" />
             </div>
 
             <div class="col-12 col-md-4">
@@ -234,23 +278,24 @@ async function handleSubmit() {
             </div>
 
             <div class="col-12 col-md-6">
-              <label class="form-label small fw-semibold">Ngoại ngữ &amp; trình độ</label>
-              <input v-model="form.ngoaiNguTrinhDo" type="text" class="form-control form-control-sm" placeholder="VD: Tiếng Anh - TOEIC 750" />
+              <label class="form-label small fw-semibold">Ngoại ngữ &amp; trình độ <span v-if="!isEdit" class="text-danger">*</span></label>
+              <input v-model="form.ngoaiNguTrinhDo" type="text" class="form-control form-control-sm" placeholder="VD: Tiếng Anh - TOEIC 750" :required="!isEdit" />
             </div>
 
             <div class="col-12 col-md-6">
-              <label class="form-label small fw-semibold">Chứng chỉ chuyên môn</label>
-              <input v-model="form.chungChiChuyenMon" type="text" class="form-control form-control-sm" placeholder="VD: PLC Siemens, ISO 9001..." />
+              <label class="form-label small fw-semibold">Chứng chỉ chuyên môn <span v-if="!isEdit" class="text-danger">*</span></label>
+              <input v-model="form.chungChiChuyenMon" type="text" class="form-control form-control-sm" placeholder="VD: PLC Siemens, ISO 9001..." :required="!isEdit" />
             </div>
 
             <div class="col-12 col-md-4">
-              <label class="form-label small fw-semibold">Mức lương mong muốn (VNĐ)</label>
+              <label class="form-label small fw-semibold">Mức lương mong muốn (VNĐ) <span v-if="!isEdit" class="text-danger">*</span></label>
               <input
                 :value="form.mucLuongMongMuon"
                 type="text"
                 inputmode="numeric"
                 class="form-control form-control-sm"
                 placeholder="20.000.000"
+                :required="!isEdit"
                 @input="handleSalaryInput"
               />
             </div>
@@ -263,8 +308,8 @@ async function handleSubmit() {
             </div>
 
             <div class="col-12 col-md-4">
-              <label class="form-label small fw-semibold">Dự án ứng viên</label>
-              <select v-model="form.maDuAn" class="form-select form-select-sm">
+              <label class="form-label small fw-semibold">Dự án ứng viên <span v-if="!isEdit" class="text-danger">*</span></label>
+              <select v-model="form.maDuAn" class="form-select form-select-sm" :required="!isEdit">
                 <option value="">-- Chưa chọn dự án --</option>
                 <option v-for="p in projects" :key="p.maDuAn" :value="p.maDuAn">
                   {{ p.maDuAn }} - {{ p.tenDuAn }}
@@ -296,6 +341,12 @@ async function handleSubmit() {
         </form>
       </div>
     </div>
+
+    <CccdScannerModal
+      :open="showCccdScanner"
+      @close="showCccdScanner = false"
+      @scanned="handleCccdScanned"
+    />
   </Teleport>
 </template>
 
