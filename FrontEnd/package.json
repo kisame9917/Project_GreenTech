@@ -15,7 +15,8 @@
     "html5-qrcode": "^2.3.9",
     "vue": "^3.5.46",
     "vue-router": "^5.7.1",
-    "xlsx-js-style": "^1.2.0"
+    "xlsx-js-style": "^1.2.0",
+    "zxing-wasm": "^3.1.9"
   },
   "devDependencies": {
     "@vitejs/plugin-vue": "^6.0.11",

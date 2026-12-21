@@ -50,6 +50,58 @@ const errorMessage = ref('')
 const showCccdScanner = ref(false)
 const scanSuccessMessage = ref('')
 
+const cvInputRef = ref(null)
+const selectedCvFile = ref(null)
+const existingCvName = ref('')
+const removeExistingCv = ref(false)
+
+const MAX_CV_SIZE_BYTES = 10 * 1024 * 1024
+const ALLOWED_CV_EXT = ['.pdf', '.doc', '.docx', '.png', '.jpg', '.jpeg']
+
+function formatFileSize(bytes) {
+  if (!bytes) return ''
+  if (bytes < 1024) return `${bytes} B`
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`
+}
+
+function handleCvFileChange(event) {
+  const file = event.target.files?.[0]
+  if (!file) return
+  const lowerName = file.name.toLowerCase()
+  const hasValidExt = ALLOWED_CV_EXT.some((ext) => lowerName.endsWith(ext))
+  if (!hasValidExt) {
+    errorMessage.value = 'Định dạng file CV không được hỗ trợ. Chỉ chấp nhận PDF, DOC, DOCX, PNG, JPG.'
+    if (cvInputRef.value) cvInputRef.value.value = ''
+    return
+  }
+  if (file.size > MAX_CV_SIZE_BYTES) {
+    errorMessage.value = 'File CV vượt quá dung lượng tối đa 10MB.'
+    if (cvInputRef.value) cvInputRef.value.value = ''
+    return
+  }
+  errorMessage.value = ''
+  selectedCvFile.value = file
+  removeExistingCv.value = false
+}
+
+function clearSelectedCv() {
+  selectedCvFile.value = null
+  if (cvInputRef.value) cvInputRef.value.value = ''
+}
+
+function markRemoveExistingCv() {
+  removeExistingCv.value = true
+  selectedCvFile.value = null
+  if (cvInputRef.value) cvInputRef.value.value = ''
+}
+
+const existingCvUrl = computed(() =>
+  isEdit.value && props.candidate?.maHoSo
+    ? `/api/ung-vien/${encodeURIComponent(props.candidate.maHoSo)}/cv`
+    : '',
+)
+
 function handleCccdScanned(data) {
   form.soCccd = data.soCccd
   form.hoTen = data.hoTen
@@ -102,7 +154,11 @@ watch(
       errorMessage.value = ''
       scanSuccessMessage.value = ''
       showCccdScanner.value = false
+      selectedCvFile.value = null
+      removeExistingCv.value = false
+      if (cvInputRef.value) cvInputRef.value.value = ''
       if (props.candidate) {
+        existingCvName.value = props.candidate.cvFileName || ''
         Object.assign(form, {
           hoTen: props.candidate.hoTen || '',
           ngaySinh: props.candidate.ngaySinh ? String(props.candidate.ngaySinh).slice(0, 10) : '',
@@ -120,6 +176,7 @@ watch(
           maNhanVien: props.candidate.maNhanVien || '',
         })
       } else {
+        existingCvName.value = ''
         Object.assign(form, emptyForm())
       }
       loadOptions()
@@ -178,8 +235,37 @@ async function handleSubmit() {
       throw new Error(data.message || `Không thể lưu ứng viên (HTTP ${res.status})`)
     }
 
+    let finalData = data
+    const savedMaHoSo = data.maHoSo || props.candidate?.maHoSo
+    if (savedMaHoSo) {
+      if (selectedCvFile.value) {
+        const formData = new FormData()
+        formData.append('file', selectedCvFile.value)
+        const cvRes = await fetch(`/api/ung-vien/${encodeURIComponent(savedMaHoSo)}/cv`, {
+          method: 'POST',
+          credentials: 'include',
+          body: formData,
+        })
+        const cvData = await cvRes.json().catch(() => ({}))
+        if (!cvRes.ok) {
+          throw new Error(cvData.message || `Đã lưu ứng viên nhưng tải file CV thất bại (HTTP ${cvRes.status})`)
+        }
+        finalData = cvData
+      } else if (isEdit.value && removeExistingCv.value && existingCvName.value) {
+        const delRes = await fetch(`/api/ung-vien/${encodeURIComponent(savedMaHoSo)}/cv`, {
+          method: 'DELETE',
+          credentials: 'include',
+        })
+        const delData = await delRes.json().catch(() => ({}))
+        if (!delRes.ok) {
+          throw new Error(delData.message || `Đã lưu ứng viên nhưng xóa file CV thất bại (HTTP ${delRes.status})`)
+        }
+        finalData = delData
+      }
+    }
+
     showToast(isEdit.value ? 'Cập nhật ứng viên thành công.' : 'Thêm ứng viên mới thành công.')
-    emit('saved', data)
+    emit('saved', finalData)
     emit('close')
   } catch (err) {
     errorMessage.value = err.message || 'Có lỗi xảy ra khi lưu ứng viên.'
@@ -325,6 +411,66 @@ async function handleSubmit() {
                   {{ hr.maNhanVien }} - {{ hr.hoTen }} (HR)
                 </option>
               </select>
+            </div>
+
+            <div class="col-12">
+              <label class="form-label small fw-semibold">File CV đính kèm</label>
+              <div v-if="!isReadOnly">
+                <input
+                  ref="cvInputRef"
+                  type="file"
+                  class="form-control form-control-sm"
+                  accept=".pdf,.doc,.docx,.png,.jpg,.jpeg"
+                  @change="handleCvFileChange"
+                />
+                <div class="form-text small">Hỗ trợ PDF, DOC, DOCX, PNG, JPG (tối đa 10MB).</div>
+              </div>
+
+              <div v-if="selectedCvFile" class="mt-2 d-flex align-items-center justify-content-between gap-2 p-2 rounded border bg-light small">
+                <div class="text-truncate">
+                  <i class="bi bi-file-earmark-arrow-up text-success me-1" />
+                  <span class="fw-medium">{{ selectedCvFile.name }}</span>
+                  <span class="text-muted ms-1">({{ formatFileSize(selectedCvFile.size) }})</span>
+                </div>
+                <button type="button" class="btn btn-outline-danger btn-sm py-0 px-2" @click="clearSelectedCv">
+                  <i class="bi bi-x" />
+                </button>
+              </div>
+
+              <div
+                v-else-if="existingCvName && !removeExistingCv"
+                class="mt-2 d-flex align-items-center justify-content-between gap-2 p-2 rounded border bg-light small"
+              >
+                <div class="text-truncate">
+                  <i class="bi bi-file-earmark-text text-success me-1" />
+                  <a :href="existingCvUrl" target="_blank" rel="noopener noreferrer" class="fw-medium text-decoration-none">
+                    {{ existingCvName }}
+                  </a>
+                </div>
+                <div class="d-flex align-items-center gap-1 flex-shrink-0">
+                  <a
+                    :href="existingCvUrl"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    class="btn btn-outline-success btn-sm py-0 px-2"
+                  >
+                    <i class="bi bi-eye me-1" />Xem CV
+                  </a>
+                  <button
+                    v-if="!isReadOnly"
+                    type="button"
+                    class="btn btn-outline-danger btn-sm py-0 px-2"
+                    title="Xóa file CV hiện tại"
+                    @click="markRemoveExistingCv"
+                  >
+                    <i class="bi bi-trash" />
+                  </button>
+                </div>
+              </div>
+
+              <div v-else-if="isReadOnly" class="small text-muted">
+                Chưa có file CV đính kèm.
+              </div>
             </div>
           </div>
           </fieldset>

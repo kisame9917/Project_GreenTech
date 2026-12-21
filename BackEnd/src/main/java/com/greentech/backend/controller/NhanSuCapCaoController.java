@@ -6,12 +6,17 @@ import com.greentech.backend.security.AuthUserPrincipal;
 import com.greentech.backend.security.CurrentUserHelper;
 import com.greentech.backend.service.NhanSuCapCaoService;
 import lombok.RequiredArgsConstructor;
+import org.springframework.core.io.Resource;
+import org.springframework.http.ContentDisposition;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
-import org.springframework.security.access.AccessDeniedException;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 
 import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
@@ -37,6 +42,7 @@ public class NhanSuCapCaoController {
             String ngoaiNguTrinhDo,
             String chungChiChuyenMon,
             BigDecimal mucLuongMongMuon,
+            String cvFileName,
             LocalDateTime ngayTao,
             String trangThai,
             String maDuAn,
@@ -58,6 +64,7 @@ public class NhanSuCapCaoController {
                     e.getNgoaiNguTrinhDo(),
                     e.getChungChiChuyenMon(),
                     e.getMucLuongMongMuon(),
+                    e.getCvFileName(),
                     e.getNgayTao(),
                     e.getTrangThai(),
                     e.getDuAnUngVien() != null ? e.getDuAnUngVien().getMaDuAn() : null,
@@ -113,5 +120,36 @@ public class NhanSuCapCaoController {
         currentUserHelper.requireAdmin();
         service.delete(maHoSo);
         return ResponseEntity.noContent().build();
+    }
+
+    @PostMapping(value = "/{maHoSo}/cv", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public UngVienResponse uploadCv(@PathVariable String maHoSo, @RequestParam("file") MultipartFile file) {
+        NhanSuCapCao existing = service.getById(maHoSo);
+        currentUserHelper.requireCanEditPerson(existing.getNhanVien());
+        return UngVienResponse.from(service.uploadCv(maHoSo, file));
+    }
+
+    @GetMapping("/{maHoSo}/cv")
+    public ResponseEntity<Resource> downloadCv(@PathVariable String maHoSo) {
+        NhanSuCapCao existing = service.getById(maHoSo);
+        String ownerId = existing.getNhanVien() != null ? existing.getNhanVien().getMaNhanVien() : null;
+        currentUserHelper.requireCanViewRecord(ownerId);
+
+        NhanSuCapCaoService.CvFileData cvData = service.getCvFile(maHoSo);
+        ContentDisposition disposition = ContentDisposition.inline()
+                .filename(cvData.fileName(), StandardCharsets.UTF_8)
+                .build();
+
+        return ResponseEntity.ok()
+                .contentType(MediaType.parseMediaType(cvData.contentType()))
+                .header(HttpHeaders.CONTENT_DISPOSITION, disposition.toString())
+                .body(cvData.resource());
+    }
+
+    @DeleteMapping("/{maHoSo}/cv")
+    public UngVienResponse deleteCv(@PathVariable String maHoSo) {
+        NhanSuCapCao existing = service.getById(maHoSo);
+        currentUserHelper.requireCanEditPerson(existing.getNhanVien());
+        return UngVienResponse.from(service.deleteCv(maHoSo));
     }
 }

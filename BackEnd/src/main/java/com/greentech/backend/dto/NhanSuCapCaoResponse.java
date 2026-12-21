@@ -30,6 +30,7 @@ public class NhanSuCapCaoResponse {
     private String ngoaiNguTrinhDo;
     private String chungChiChuyenMon;
     private BigDecimal mucLuongMongMuon;
+    private String cvFileName;
     private LocalDateTime ngayTao;
     private String trangThai;
     private String maDuAn;
@@ -51,6 +52,7 @@ public class NhanSuCapCaoResponse {
                 .ngoaiNguTrinhDo(entity.getNgoaiNguTrinhDo())
                 .chungChiChuyenMon(entity.getChungChiChuyenMon())
                 .mucLuongMongMuon(entity.getMucLuongMongMuon())
+                .cvFileName(entity.getCvFileName())
                 .ngayTao(entity.getNgayTao())
                 .trangThai(entity.getTrangThai())
                 .maDuAn(entity.getDuAnUngVien() != null ? entity.getDuAnUngVien().getMaDuAn() : null)

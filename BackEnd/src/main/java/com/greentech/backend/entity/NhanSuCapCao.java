@@ -66,6 +66,12 @@ public class NhanSuCapCao {
     @Column(name = "muc_luong_mong_muon", precision = 18, scale = 2)
     private BigDecimal mucLuongMongMuon;
 
+    @Column(name = "cv_file_name", length = 255, columnDefinition = "NVARCHAR(255)")
+    private String cvFileName;
+
+    @Column(name = "cv_file_path", length = 500, columnDefinition = "NVARCHAR(500)")
+    private String cvFilePath;
+
     @Column(name = "ngay_tao", nullable = false)
     private LocalDateTime ngayTao;
 
