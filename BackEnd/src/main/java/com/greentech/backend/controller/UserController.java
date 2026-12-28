@@ -6,10 +6,17 @@ import com.greentech.backend.security.AuthUserPrincipal;
 import com.greentech.backend.security.CurrentUserHelper;
 import com.greentech.backend.service.UserService;
 import jakarta.persistence.EntityNotFoundException;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpSession;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.security.core.context.SecurityContext;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
+import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -47,6 +54,49 @@ public class UserController {
                 .filter(u -> "HR".equalsIgnoreCase(u.getMaVaiTro()) && Boolean.TRUE.equals(u.getTrangThai()))
                 .map(LoginResponse::fromUser)
                 .toList();
+    }
+
+    @GetMapping("/me")
+    public LoginResponse getMyProfile() {
+        AuthUserPrincipal current = currentUserHelper.requireCurrentUser();
+        User user = userService.getById(current.maNhanVien());
+        return LoginResponse.fromUser(user);
+    }
+
+    @PutMapping("/me")
+    public LoginResponse updateMyProfile(@RequestBody User payload, HttpServletRequest httpRequest) {
+        AuthUserPrincipal current = currentUserHelper.requireCurrentUser();
+        User safeUpdate = new User();
+        safeUpdate.setHoTen(payload.getHoTen());
+        safeUpdate.setTenDangNhap(payload.getTenDangNhap());
+        safeUpdate.setSoDienThoai(payload.getSoDienThoai());
+        safeUpdate.setMatKhau(payload.getMatKhau());
+        encodePasswordIfPresent(safeUpdate);
+
+        User saved = userService.update(current.maNhanVien(), safeUpdate);
+
+        // Refresh Spring Security principal in session
+        String role = saved.getMaVaiTro() != null ? saved.getMaVaiTro().toUpperCase() : "HR";
+        AuthUserPrincipal updatedPrincipal = new AuthUserPrincipal(
+                saved.getMaNhanVien(),
+                saved.getTenDangNhap(),
+                saved.getHoTen(),
+                saved.getMaVaiTro()
+        );
+        UsernamePasswordAuthenticationToken auth = new UsernamePasswordAuthenticationToken(
+                updatedPrincipal,
+                null,
+                List.of(new SimpleGrantedAuthority("ROLE_" + role))
+        );
+        SecurityContext context = SecurityContextHolder.createEmptyContext();
+        context.setAuthentication(auth);
+        SecurityContextHolder.setContext(context);
+        HttpSession session = httpRequest.getSession(false);
+        if (session != null) {
+            session.setAttribute(HttpSessionSecurityContextRepository.SPRING_SECURITY_CONTEXT_KEY, context);
+        }
+
+        return LoginResponse.fromUser(saved);
     }
 
     @GetMapping("/{id}")

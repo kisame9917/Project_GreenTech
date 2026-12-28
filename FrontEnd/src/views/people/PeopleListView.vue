@@ -569,7 +569,7 @@ const columns = computed(() => {
                   :class="sort.key === col.key ? (sort.order === 'asc' ? 'bi-sort-up' : 'bi-sort-down') : 'bi-arrow-down-up opacity-25'"
                 />
               </th>
-              <th class="gt-col-actions" />
+              <!-- <th class="gt-col-actions" /> -->
             </tr>
           </thead>
           <tbody>
@@ -608,13 +608,15 @@ const columns = computed(() => {
                 </span>
               </td>
               <td class="nw">{{ r.owner }}</td>
+              <!--
               <td class="text-nowrap gt-col-actions" @click.stop>
                 <button v-if="canEditOwned(r.ownerId)" type="button" class="gt-row-btn" title="Sửa" @click="openEditPerson(r)"><i class="bi bi-pencil-square" /></button>
                 <button v-if="canDelete()" type="button" class="gt-row-btn text-danger" title="Xóa" @click="handleDeletePerson(r)"><i class="bi bi-trash" /></button>
               </td>
+              -->
             </tr>
             <tr v-if="!rows.length">
-              <td :colspan="columns.length + 2" class="text-center text-muted py-5">
+              <td :colspan="columns.length + 1" class="text-center text-muted py-5">
                 <template v-if="isLoading">
                   <span class="spinner-border spinner-border-sm text-success me-2" />Đang tải dữ liệu...
                 </template>

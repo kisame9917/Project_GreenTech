@@ -5,7 +5,7 @@ import FilterPanel from '../shared/FilterPanel.vue'
 import DataTableCard from '../shared/DataTableCard.vue'
 import AddCandidateProjectModal from './AddCandidateProjectModal.vue'
 import AddWorkerProjectModal from './AddWorkerProjectModal.vue'
-import { clearAuthUser, isAdmin, isHr } from '../../utils/auth.js'
+import { clearAuthUser, isAdmin, isAdminOrLeader, isHr } from '../../utils/auth.js'
 import { showToast } from '../../utils/toast.js'
 import { confirmDialog } from '../../utils/confirm.js'
 
@@ -160,11 +160,20 @@ async function loadData() {
 }
 
 async function handleToggleStatus(row) {
-  if (!isAdmin()) return
+  if (!isAdminOrLeader()) return
   const endpoint = getEndpoint()
   if (!endpoint) return
 
   const nextRunning = row.status !== 'running'
+  const nextLabel = nextRunning ? 'Đang chạy' : 'Đã đóng'
+  const ok = await confirmDialog({
+    title: 'Xác nhận đổi trạng thái dự án',
+    message: `Bạn có chắc muốn chuyển trạng thái dự án "${row.name}" (#${row.code}) sang "${nextLabel}"?`,
+    confirmText: 'Xác nhận',
+    variant: 'warning',
+  })
+  if (!ok) return
+
   setSaving(row.id, true)
   actionError.value = ''
   try {
@@ -282,7 +291,7 @@ const columns = computed(() => {
         <p class="gt-page-sub">Quản lý dự án dành cho {{ profile.who }}</p>
       </div>
       <div class="d-flex flex-wrap gap-2">
-        <button v-if="isAdmin()" type="button" class="btn btn-success btn-sm" @click="openAddProjectModal"><i class="bi bi-plus-lg me-1" />Thêm dự án mới</button>
+        <button v-if="isAdminOrLeader()" type="button" class="btn btn-success btn-sm" @click="openAddProjectModal"><i class="bi bi-plus-lg me-1" />Thêm dự án mới</button>
       </div>
     </div>
 
@@ -352,7 +361,7 @@ const columns = computed(() => {
       </template>
       <template #cell-status="{ row }">
         <button
-          v-if="STATUS[row.status] && isAdmin()"
+          v-if="STATUS[row.status] && isAdminOrLeader()"
           type="button"
           class="badge gt-status gt-status-toggle-btn"
           :class="`gt-status-${STATUS[row.status].tone}`"

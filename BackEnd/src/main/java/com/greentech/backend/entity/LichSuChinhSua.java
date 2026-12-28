@@ -47,13 +47,13 @@ public class LichSuChinhSua {
     @Column(name = "hanh_dong", nullable = false, length = 20)
     private String hanhDong;
 
-    @Column(name = "du_lieu_cu", columnDefinition = "NVARCHAR(MAX)")
+    @Column(name = "du_lieu_cu", columnDefinition = "LONGTEXT")
     private String duLieuCu;
 
-    @Column(name = "du_lieu_moi", columnDefinition = "NVARCHAR(MAX)")
+    @Column(name = "du_lieu_moi", columnDefinition = "LONGTEXT")
     private String duLieuMoi;
 
-    @Column(name = "ghi_chu", length = 500, columnDefinition = "NVARCHAR(500)")
+    @Column(name = "ghi_chu", length = 500)
     private String ghiChu;
 
     @ManyToOne(fetch = FetchType.LAZY)

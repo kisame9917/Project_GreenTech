@@ -157,13 +157,32 @@ async function updateAccount(row, patch) {
   }
 }
 
-function handleRoleChange(row, newRole) {
+async function handleRoleChange(row, event) {
+  const newRole = event.target.value
   if (!newRole || newRole === row.role) return
+  const ok = await confirmDialog({
+    title: 'Xác nhận đổi vai trò',
+    message: `Bạn có chắc muốn đổi vai trò của "${row.fullName}" (#${row.code}) từ ${row.role} sang ${newRole}?`,
+    confirmText: 'Xác nhận',
+    variant: 'warning',
+  })
+  if (!ok) {
+    event.target.value = row.role
+    return
+  }
   updateAccount(row, { maVaiTro: newRole })
 }
 
-function handleToggleStatus(row) {
+async function handleToggleStatus(row) {
   const nextActive = row.status !== 'active'
+  const nextLabel = nextActive ? 'Hoạt động' : 'Đã nghỉ'
+  const ok = await confirmDialog({
+    title: 'Xác nhận đổi trạng thái tài khoản',
+    message: `Bạn có chắc muốn chuyển trạng thái tài khoản "${row.fullName}" (#${row.code}) sang "${nextLabel}"?`,
+    confirmText: 'Xác nhận',
+    variant: 'warning',
+  })
+  if (!ok) return
   updateAccount(row, { trangThai: nextActive })
 }
 
@@ -262,7 +281,7 @@ const columns = [
           :value="row.role"
           :disabled="savingIds.has(row.id)"
           @click.stop
-          @change="handleRoleChange(row, $event.target.value)"
+          @change="handleRoleChange(row, $event)"
         >
           <option v-for="(info, key) in ROLE_META" :key="key" :value="key">{{ info.label }}</option>
         </select>

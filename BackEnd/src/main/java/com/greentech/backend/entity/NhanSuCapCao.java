@@ -31,7 +31,7 @@ public class NhanSuCapCao {
     @Column(name = "ma_ho_so", length = 20, nullable = false)
     private String maHoSo;
 
-    @Column(name = "ho_ten", nullable = false, length = 120, columnDefinition = "NVARCHAR(120)")
+    @Column(name = "ho_ten", nullable = false, length = 120)
     private String hoTen;
 
     @Column(name = "ngay_sinh", nullable = false)
@@ -47,36 +47,36 @@ public class NhanSuCapCao {
     @Column(name = "so_dien_thoai", nullable = false, length = 20)
     private String soDienThoai;
 
-    @Column(name = "hoc_van", length = 50, columnDefinition = "NVARCHAR(50)")
+    @Column(name = "hoc_van", length = 50)
     private String hocVan;
 
-    @Column(name = "dia_chi_cccd", length = 300, columnDefinition = "NVARCHAR(300)")
+    @Column(name = "dia_chi_cccd", length = 300)
     private String diaChiCccd;
 
     @Builder.Default
     @Column(name = "ktx", nullable = false)
     private Boolean ktx = true;
 
-    @Column(name = "ngoai_ngu_trinh_do", length = 200, columnDefinition = "NVARCHAR(200)")
+    @Column(name = "ngoai_ngu_trinh_do", length = 200)
     private String ngoaiNguTrinhDo;
 
-    @Column(name = "chung_chi_chuyen_mon", length = 200, columnDefinition = "NVARCHAR(200)")
+    @Column(name = "chung_chi_chuyen_mon", length = 200)
     private String chungChiChuyenMon;
 
     @Column(name = "muc_luong_mong_muon", precision = 18, scale = 2)
     private BigDecimal mucLuongMongMuon;
 
-    @Column(name = "cv_file_name", length = 255, columnDefinition = "NVARCHAR(255)")
+    @Column(name = "cv_file_name", length = 255)
     private String cvFileName;
 
-    @Column(name = "cv_file_path", length = 500, columnDefinition = "NVARCHAR(500)")
+    @Column(name = "cv_file_path", length = 500)
     private String cvFilePath;
 
     @Column(name = "ngay_tao", nullable = false)
     private LocalDateTime ngayTao;
 
     @Builder.Default
-    @Column(name = "trang_thai", nullable = false, length = 30, columnDefinition = "NVARCHAR(30)")
+    @Column(name = "trang_thai", nullable = false, length = 30)
     private String trangThai = "Sẵn sàng nhận việc";
 
     @ManyToOne(fetch = FetchType.LAZY)

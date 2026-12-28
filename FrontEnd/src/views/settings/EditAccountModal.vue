@@ -1,7 +1,8 @@
 <script setup>
 import { computed, reactive, ref, watch } from 'vue'
-import { isValidPhone } from '../../utils/validators.js'
+import { isValidName, isValidPhone, sanitizeDigits, sanitizeName } from '../../utils/validators.js'
 import { showToast } from '../../utils/toast.js'
+import { confirmDialog } from '../../utils/confirm.js'
 
 const props = defineProps({
   open: { type: Boolean, default: false },
@@ -27,14 +28,32 @@ const emptyForm = () => ({
 })
 
 const form = reactive(emptyForm())
+const fieldErrors = reactive({})
 const submitting = ref(false)
 const errorMessage = ref('')
+
+function clearFieldErrors() {
+  Object.keys(fieldErrors).forEach((k) => delete fieldErrors[k])
+}
+
+function validateField(field) {
+  if (field === 'hoTen') {
+    if (!form.hoTen.trim()) fieldErrors.hoTen = 'Vui lòng nhập họ và tên.'
+    else if (!isValidName(form.hoTen)) fieldErrors.hoTen = 'Họ và tên chỉ được chứa chữ cái và khoảng trắng.'
+    else delete fieldErrors.hoTen
+  } else if (field === 'soDienThoai') {
+    if (!isEdit.value && !form.soDienThoai.trim()) fieldErrors.soDienThoai = 'Vui lòng nhập số điện thoại.'
+    else if (form.soDienThoai.trim() && !isValidPhone(form.soDienThoai)) fieldErrors.soDienThoai = 'Số điện thoại phải gồm đúng 10 chữ số và bắt đầu bằng số 0.'
+    else delete fieldErrors.soDienThoai
+  }
+}
 
 watch(
   () => props.open,
   (isOpen) => {
     if (isOpen) {
       errorMessage.value = ''
+      clearFieldErrors()
       if (props.account) {
         Object.assign(form, {
           hoTen: props.account.fullName || '',
@@ -53,20 +72,30 @@ watch(
 
 async function handleSubmit() {
   errorMessage.value = ''
+  clearFieldErrors()
 
-  if (!form.hoTen.trim() || !form.tenDangNhap.trim()) {
-    errorMessage.value = 'Vui lòng nhập đầy đủ Họ và tên và Tên đăng nhập.'
-    return
+  if (!form.hoTen.trim()) fieldErrors.hoTen = 'Vui lòng nhập họ và tên.'
+  if (!form.tenDangNhap.trim()) fieldErrors.tenDangNhap = 'Vui lòng nhập tên đăng nhập.'
+  if (!isEdit.value && !form.soDienThoai.trim()) {
+    fieldErrors.soDienThoai = 'Vui lòng nhập số điện thoại.'
+  } else if (form.soDienThoai.trim() && !isValidPhone(form.soDienThoai)) {
+    fieldErrors.soDienThoai = 'Số điện thoại phải gồm đúng 10 chữ số và bắt đầu bằng số 0.'
   }
-
   if (!isEdit.value && !form.matKhau.trim()) {
-    errorMessage.value = 'Vui lòng nhập Mật khẩu cho tài khoản mới.'
-    return
+    fieldErrors.matKhau = 'Vui lòng nhập mật khẩu cho tài khoản mới.'
   }
-  if (form.soDienThoai.trim() && !isValidPhone(form.soDienThoai)) {
-    errorMessage.value = 'Số điện thoại phải gồm đúng 10 chữ số và bắt đầu bằng số 0.'
-    return
-  }
+
+  if (Object.keys(fieldErrors).length > 0) return
+
+  const ok = await confirmDialog({
+    title: isEdit.value ? 'Xác nhận cập nhật nhân viên' : 'Xác nhận tạo tài khoản',
+    message: isEdit.value
+      ? `Bạn có chắc muốn lưu thay đổi cho tài khoản "${form.hoTen.trim()}"?`
+      : `Bạn có chắc muốn tạo tài khoản mới cho "${form.hoTen.trim()}" (${form.tenDangNhap.trim()})?`,
+    confirmText: isEdit.value ? 'Lưu thay đổi' : 'Tạo tài khoản',
+    variant: 'success',
+  })
+  if (!ok) return
 
   submitting.value = true
   try {
@@ -125,7 +154,7 @@ async function handleSubmit() {
           <button type="button" class="btn-close" aria-label="Đóng" @click="emit('close')" />
         </div>
 
-        <form class="gt-modal-body" @submit.prevent="handleSubmit">
+        <form class="gt-modal-body" novalidate @submit.prevent="handleSubmit">
           <div v-if="errorMessage" class="alert alert-danger py-2 px-3 small mb-3">
             <i class="bi bi-exclamation-circle me-1" />{{ errorMessage }}
           </div>
@@ -134,17 +163,45 @@ async function handleSubmit() {
             <div class="row g-3">
               <div class="col-12 col-md-6">
                 <label class="form-label small fw-semibold">Họ và tên <span class="text-danger">*</span></label>
-                <input v-model="form.hoTen" type="text" class="form-control form-control-sm" placeholder="Nguyễn Văn A" required />
+                <input
+                  :value="form.hoTen"
+                  type="text"
+                  class="form-control form-control-sm"
+                  :class="{ 'is-invalid': Boolean(fieldErrors.hoTen) }"
+                  placeholder="Nguyễn Văn A"
+                  @input="(e) => { const v = sanitizeName(e.target.value); form.hoTen = v; e.target.value = v; validateField('hoTen') }"
+                  @blur="validateField('hoTen')"
+                />
+                <span v-if="fieldErrors.hoTen" class="gt-field-error">{{ fieldErrors.hoTen }}</span>
               </div>
 
               <div class="col-12 col-md-6">
                 <label class="form-label small fw-semibold">Tên đăng nhập <span class="text-danger">*</span></label>
-                <input v-model="form.tenDangNhap" type="text" class="form-control form-control-sm" placeholder="nguyenvana" required />
+                <input
+                  v-model="form.tenDangNhap"
+                  type="text"
+                  class="form-control form-control-sm"
+                  :class="{ 'is-invalid': Boolean(fieldErrors.tenDangNhap) }"
+                  placeholder="nguyenvana"
+                  @input="delete fieldErrors.tenDangNhap"
+                />
+                <span v-if="fieldErrors.tenDangNhap" class="gt-field-error">{{ fieldErrors.tenDangNhap }}</span>
               </div>
 
               <div class="col-12 col-md-6">
                 <label class="form-label small fw-semibold">Số điện thoại <span v-if="!isEdit" class="text-danger">*</span></label>
-                <input v-model="form.soDienThoai" type="text" class="form-control form-control-sm" placeholder="09xxxxxxxx" :required="!isEdit" />
+                <input
+                  :value="form.soDienThoai"
+                  type="text"
+                  inputmode="numeric"
+                  maxlength="10"
+                  class="form-control form-control-sm"
+                  :class="{ 'is-invalid': Boolean(fieldErrors.soDienThoai) }"
+                  placeholder="09xxxxxxxx"
+                  @input="(e) => { const v = sanitizeDigits(e.target.value, 10); form.soDienThoai = v; e.target.value = v; validateField('soDienThoai') }"
+                  @blur="validateField('soDienThoai')"
+                />
+                <span v-if="fieldErrors.soDienThoai" class="gt-field-error">{{ fieldErrors.soDienThoai }}</span>
               </div>
 
               <div class="col-12 col-md-3">
@@ -171,10 +228,12 @@ async function handleSubmit() {
                   v-model="form.matKhau"
                   type="password"
                   class="form-control form-control-sm"
+                  :class="{ 'is-invalid': Boolean(fieldErrors.matKhau) }"
                   :placeholder="isEdit ? 'Để trống nếu không muốn đổi mật khẩu' : 'Nhập mật khẩu đăng nhập'"
-                  :required="!isEdit"
                   autocomplete="new-password"
+                  @input="delete fieldErrors.matKhau"
                 />
+                <span v-if="fieldErrors.matKhau" class="gt-field-error">{{ fieldErrors.matKhau }}</span>
               </div>
             </div>
           </fieldset>

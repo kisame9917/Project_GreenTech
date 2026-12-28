@@ -7,6 +7,7 @@ export const confirmState = reactive({
   confirmText: 'Xác nhận',
   cancelText: 'Hủy',
   variant: 'danger',
+  icon: '',
   resolve: null,
 })
 
@@ -16,6 +17,7 @@ export function confirmDialog({
   confirmText = 'Xóa',
   cancelText = 'Hủy',
   variant = 'danger',
+  icon = '',
 } = {}) {
   return new Promise((resolve) => {
     confirmState.title = title
@@ -23,6 +25,7 @@ export function confirmDialog({
     confirmState.confirmText = confirmText
     confirmState.cancelText = cancelText
     confirmState.variant = variant
+    confirmState.icon = icon
     confirmState.resolve = resolve
     confirmState.open = true
   })

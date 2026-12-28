@@ -108,7 +108,7 @@ const emit = defineEmits(['delete-selected', 'row-click', 'view', 'edit', 'delet
                 :class="sort.key === col.key ? (sort.order === 'asc' ? 'bi-sort-up' : 'bi-sort-down') : 'bi-arrow-down-up opacity-25'"
               />
             </th>
-            <th class="gt-col-actions" />
+            <!-- <th class="gt-col-actions" /> -->
           </tr>
         </thead>
         <tbody>
@@ -124,15 +124,17 @@ const emit = defineEmits(['delete-selected', 'row-click', 'view', 'edit', 'delet
             <td v-for="col in columns" :key="col.key" :class="{ nw: col.nowrap }">
               <slot :name="`cell-${col.key}`" :row="r">{{ r[col.key] ?? '—' }}</slot>
             </td>
+            <!--
             <td class="text-nowrap gt-col-actions" @click.stop>
               <slot name="actions" :row="r">
                 <button type="button" class="gt-row-btn" title="Sửa" @click="emit('edit', r)"><i class="bi bi-pencil-square" /></button>
                 <button v-if="canDelete()" type="button" class="gt-row-btn text-danger" title="Xóa" @click="emit('delete', r)"><i class="bi bi-trash" /></button>
               </slot>
             </td>
+            -->
           </tr>
           <tr v-if="!pageRows.length">
-            <td :colspan="columns.length + 2" class="text-center text-muted py-5">
+            <td :colspan="columns.length + 1" class="text-center text-muted py-5">
               <template v-if="loading">
                 <span class="spinner-border spinner-border-sm text-success me-2" />Đang tải dữ liệu...
               </template>

@@ -53,7 +53,7 @@ public class DuAnUngVienController {
 
     @PostMapping
     public ResponseEntity<DuAnUngVienResponse> create(@RequestBody DuAnUngVien request) {
-        currentUserHelper.requireAdmin();
+        currentUserHelper.requireAdminOrLeader();
         DuAnUngVien created = duAnUngVienService.create(request);
         return ResponseEntity.status(HttpStatus.CREATED).body(DuAnUngVienResponse.fromEntity(created));
     }
@@ -63,7 +63,7 @@ public class DuAnUngVienController {
             @PathVariable String maDuAn,
             @RequestBody DuAnUngVien request
     ) {
-        currentUserHelper.requireAdmin();
+        currentUserHelper.requireAdminOrLeader();
         DuAnUngVien updated = duAnUngVienService.update(maDuAn, request);
         return ResponseEntity.ok(DuAnUngVienResponse.fromEntity(updated));
     }

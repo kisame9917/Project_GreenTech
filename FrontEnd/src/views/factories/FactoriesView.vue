@@ -3,7 +3,7 @@ import { computed, onMounted, reactive, ref } from 'vue'
 import FilterPanel from '../shared/FilterPanel.vue'
 import DataTableCard from '../shared/DataTableCard.vue'
 import AddFactoryModal from './AddFactoryModal.vue'
-import { isAdmin, isHr } from '../../utils/auth.js'
+import { isAdmin, isAdminOrLeader, isHr } from '../../utils/auth.js'
 import { showToast } from '../../utils/toast.js'
 import { confirmDialog } from '../../utils/confirm.js'
 
@@ -151,7 +151,7 @@ const columns = [
         <p class="gt-page-sub">{{ filtered.length }} nhà máy · Doanh nghiệp / khách hàng tuyển dụng</p>
       </div>
       <div class="d-flex flex-wrap gap-2">
-        <button v-if="isAdmin()" type="button" class="btn btn-success btn-sm" @click="openAddFactory"><i class="bi bi-plus-lg me-1" />Thêm nhà máy</button>
+        <button v-if="isAdminOrLeader()" type="button" class="btn btn-success btn-sm" @click="openAddFactory"><i class="bi bi-plus-lg me-1" />Thêm nhà máy</button>
       </div>
     </div>
 

@@ -1,6 +1,7 @@
 <script setup>
 import { computed, reactive, ref, watch } from 'vue'
-import { isAdmin } from '../../utils/auth.js'
+import { confirmDialog } from '../../utils/confirm.js'
+import { isAdminOrLeader } from '../../utils/auth.js'
 
 const props = defineProps({
   open: { type: Boolean, default: false },
@@ -10,7 +11,7 @@ const props = defineProps({
 const emit = defineEmits(['close', 'saved'])
 
 const isEdit = computed(() => Boolean(props.factory?.maNhaMay))
-const isReadOnly = computed(() => isEdit.value && !isAdmin())
+const isReadOnly = computed(() => isEdit.value && !isAdminOrLeader())
 
 const emptyForm = () => ({
   tenNhaMay: '',
@@ -22,14 +23,20 @@ const emptyForm = () => ({
 })
 
 const form = reactive(emptyForm())
+const fieldErrors = reactive({})
 const submitting = ref(false)
 const errorMessage = ref('')
+
+function clearFieldErrors() {
+  Object.keys(fieldErrors).forEach((k) => delete fieldErrors[k])
+}
 
 watch(
   () => props.open,
   (isOpen) => {
     if (isOpen) {
       errorMessage.value = ''
+      clearFieldErrors()
       if (props.factory) {
         Object.assign(form, {
           tenNhaMay: props.factory.tenNhaMay || '',
@@ -49,10 +56,25 @@ watch(
 async function handleSubmit() {
   if (isReadOnly.value) return
   errorMessage.value = ''
-  if (!form.tenNhaMay.trim() || !form.tinhThanhPho.trim()) {
-    errorMessage.value = 'Vui lòng nhập đầy đủ Tên nhà máy và Tỉnh/Thành phố.'
-    return
-  }
+  clearFieldErrors()
+
+  if (!form.tenNhaMay.trim()) fieldErrors.tenNhaMay = 'Vui lòng nhập tên nhà máy.'
+  if (!isEdit.value && !form.khuCongNghiep.trim()) fieldErrors.khuCongNghiep = 'Vui lòng nhập khu công nghiệp.'
+  if (!form.tinhThanhPho.trim()) fieldErrors.tinhThanhPho = 'Vui lòng nhập tỉnh / thành phố.'
+  if (!isEdit.value && !form.nganhNgheSanXuat.trim()) fieldErrors.nganhNgheSanXuat = 'Vui lòng nhập ngành nghề sản xuất.'
+  if (!isEdit.value && !form.diaChiChiTiet.trim()) fieldErrors.diaChiChiTiet = 'Vui lòng nhập địa chỉ chi tiết.'
+
+  if (Object.keys(fieldErrors).length > 0) return
+
+  const ok = await confirmDialog({
+    title: isEdit.value ? 'Xác nhận cập nhật nhà máy' : 'Xác nhận thêm nhà máy',
+    message: isEdit.value
+      ? `Bạn có chắc muốn lưu thay đổi cho nhà máy "${form.tenNhaMay.trim()}"?`
+      : `Bạn có chắc muốn thêm nhà máy mới "${form.tenNhaMay.trim()}"?`,
+    confirmText: isEdit.value ? 'Lưu thay đổi' : 'Thêm mới',
+    variant: 'success',
+  })
+  if (!ok) return
 
   submitting.value = true
   try {
@@ -107,7 +129,7 @@ async function handleSubmit() {
           <button type="button" class="btn-close" aria-label="Đóng" @click="emit('close')" />
         </div>
 
-        <form class="gt-modal-body" @submit.prevent="handleSubmit">
+        <form class="gt-modal-body" novalidate @submit.prevent="handleSubmit">
           <div v-if="errorMessage" class="alert alert-danger py-2 px-3 small mb-3">
             <i class="bi bi-exclamation-circle me-1" />{{ errorMessage }}
           </div>
@@ -120,9 +142,11 @@ async function handleSubmit() {
                   v-model="form.tenNhaMay"
                   type="text"
                   class="form-control form-control-sm"
+                  :class="{ 'is-invalid': Boolean(fieldErrors.tenNhaMay) }"
                   placeholder="VD: Công ty TNHH Điện tử ABC..."
-                  required
+                  @input="delete fieldErrors.tenNhaMay"
                 />
+                <span v-if="fieldErrors.tenNhaMay" class="gt-field-error">{{ fieldErrors.tenNhaMay }}</span>
               </div>
 
               <div class="col-12 col-md-6">
@@ -131,9 +155,11 @@ async function handleSubmit() {
                   v-model="form.khuCongNghiep"
                   type="text"
                   class="form-control form-control-sm"
+                  :class="{ 'is-invalid': Boolean(fieldErrors.khuCongNghiep) }"
                   placeholder="VD: KCN Quế Võ, KCN VSIP..."
-                  :required="!isEdit"
+                  @input="delete fieldErrors.khuCongNghiep"
                 />
+                <span v-if="fieldErrors.khuCongNghiep" class="gt-field-error">{{ fieldErrors.khuCongNghiep }}</span>
               </div>
 
               <div class="col-12 col-md-6">
@@ -142,9 +168,11 @@ async function handleSubmit() {
                   v-model="form.tinhThanhPho"
                   type="text"
                   class="form-control form-control-sm"
+                  :class="{ 'is-invalid': Boolean(fieldErrors.tinhThanhPho) }"
                   placeholder="VD: Bắc Ninh, Hải Phòng..."
-                  required
+                  @input="delete fieldErrors.tinhThanhPho"
                 />
+                <span v-if="fieldErrors.tinhThanhPho" class="gt-field-error">{{ fieldErrors.tinhThanhPho }}</span>
               </div>
 
               <div class="col-12 col-md-8">
@@ -153,9 +181,11 @@ async function handleSubmit() {
                   v-model="form.nganhNgheSanXuat"
                   type="text"
                   class="form-control form-control-sm"
+                  :class="{ 'is-invalid': Boolean(fieldErrors.nganhNgheSanXuat) }"
                   placeholder="VD: Linh kiện điện tử, Cơ khí..."
-                  :required="!isEdit"
+                  @input="delete fieldErrors.nganhNgheSanXuat"
                 />
+                <span v-if="fieldErrors.nganhNgheSanXuat" class="gt-field-error">{{ fieldErrors.nganhNgheSanXuat }}</span>
               </div>
 
               <div class="col-12 col-md-4">
@@ -172,9 +202,11 @@ async function handleSubmit() {
                   v-model="form.diaChiChiTiet"
                   type="text"
                   class="form-control form-control-sm"
+                  :class="{ 'is-invalid': Boolean(fieldErrors.diaChiChiTiet) }"
                   placeholder="Số nhà, đường, lô, khu công nghiệp..."
-                  :required="!isEdit"
+                  @input="delete fieldErrors.diaChiChiTiet"
                 />
+                <span v-if="fieldErrors.diaChiChiTiet" class="gt-field-error">{{ fieldErrors.diaChiChiTiet }}</span>
               </div>
             </div>
           </fieldset>

@@ -30,7 +30,7 @@ public class LaoDongPhoThong {
     @Column(name = "ma_ho_so", length = 20, nullable = false)
     private String maHoSo;
 
-    @Column(name = "ho_ten", nullable = false, length = 120, columnDefinition = "NVARCHAR(120)")
+    @Column(name = "ho_ten", nullable = false, length = 120)
     private String hoTen;
 
     @Column(name = "ngay_sinh", nullable = false)
@@ -46,10 +46,10 @@ public class LaoDongPhoThong {
     @Column(name = "so_dien_thoai", nullable = false, length = 20)
     private String soDienThoai;
 
-    @Column(name = "hoc_van", length = 20, columnDefinition = "NVARCHAR(20)")
+    @Column(name = "hoc_van", length = 20)
     private String hocVan;
 
-    @Column(name = "dia_chi_cccd", length = 300, columnDefinition = "NVARCHAR(300)")
+    @Column(name = "dia_chi_cccd", length = 300)
     private String diaChiCccd;
 
     @Builder.Default
@@ -60,7 +60,7 @@ public class LaoDongPhoThong {
     private LocalDateTime ngayTao;
 
     @Builder.Default
-    @Column(name = "trang_thai", nullable = false, length = 30, columnDefinition = "NVARCHAR(30)")
+    @Column(name = "trang_thai", nullable = false, length = 30)
     private String trangThai = "Sẵn sàng đi làm";
 
     @ManyToOne(fetch = FetchType.LAZY)

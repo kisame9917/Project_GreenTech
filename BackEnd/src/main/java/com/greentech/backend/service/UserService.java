@@ -8,10 +8,13 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
+import java.util.Set;
 
 @Service
 @RequiredArgsConstructor
 public class UserService {
+
+    private static final Set<String> VALID_ROLES = Set.of("ADMIN", "LEADER", "HR");
 
     private final UserRepository userRepository;
 
@@ -41,11 +44,23 @@ public class UserService {
         }
 
         user.setMaNhanVien(generateMaNhanVien());
+        user.setMaVaiTro(normalizeRole(user.getMaVaiTro(), "HR"));
         if (user.getTrangThai() == null) {
             user.setTrangThai(true);
         }
         user.setDaXoa(false);
         return userRepository.save(user);
+    }
+
+    private String normalizeRole(String role, String defaultRole) {
+        if (role == null || role.isBlank()) {
+            return defaultRole;
+        }
+        String normalized = role.trim().toUpperCase();
+        if (!VALID_ROLES.contains(normalized)) {
+            throw new IllegalArgumentException("Vai trò không hợp lệ: " + role + ". Chỉ chấp nhận: ADMIN, LEADER, HR");
+        }
+        return normalized;
     }
 
     private String generateMaNhanVien() {
@@ -80,7 +95,7 @@ public class UserService {
             existing.setSoDienThoai(updated.getSoDienThoai());
         }
         if (updated.getMaVaiTro() != null && !updated.getMaVaiTro().isBlank()) {
-            existing.setMaVaiTro(updated.getMaVaiTro());
+            existing.setMaVaiTro(normalizeRole(updated.getMaVaiTro(), existing.getMaVaiTro()));
         }
         if (updated.getTrangThai() != null) {
             existing.setTrangThai(updated.getTrangThai());

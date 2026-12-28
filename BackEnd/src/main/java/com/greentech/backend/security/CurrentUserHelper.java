@@ -31,6 +31,13 @@ public class CurrentUserHelper {
         }
     }
 
+    public void requireAdminOrLeader() {
+        AuthUserPrincipal user = requireCurrentUser();
+        if (!user.isAdmin() && !user.isLeader()) {
+            throw new AccessDeniedException("Chỉ ADMIN hoặc LEADER mới có quyền thực hiện thao tác này");
+        }
+    }
+
     public void requireOwnerOrAdmin(String ownerMaNhanVien) {
         AuthUserPrincipal user = requireCurrentUser();
         if (user.isAdmin()) {

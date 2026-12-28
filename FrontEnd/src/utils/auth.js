@@ -39,6 +39,10 @@ export function isHr() {
   return authUser.value?.maVaiTro?.toUpperCase() === 'HR'
 }
 
+export function isAdminOrLeader() {
+  return isAdmin() || isLeader()
+}
+
 export function canEditOwned(ownerId) {
   if (isAdmin() || isLeader()) return true
   if (!ownerId || !authUser.value?.maNhanVien) return false

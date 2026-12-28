@@ -1,7 +1,8 @@
 <script setup>
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { authUser, clearAuthUser, isAdmin } from '../utils/auth.js'
+import { authUser, clearAuthUser } from '../utils/auth.js'
+import ProfileModal from './ProfileModal.vue'
 
 defineProps({
   sidebarExpanded: { type: Boolean, default: true },
@@ -12,6 +13,7 @@ const router = useRouter()
 const route = useRoute()
 const menuRef = ref(null)
 const openMenu = ref(null) // 'notif' | 'user' | null
+const showProfileModal = ref(false)
 
 const WEEKDAYS_VI = ['Chủ Nhật', 'Thứ Hai', 'Thứ Ba', 'Thứ Tư', 'Thứ Năm', 'Thứ Sáu', 'Thứ Bảy']
 
@@ -56,7 +58,10 @@ function handleOutsideClick(event) {
   if (menuRef.value && !menuRef.value.contains(event.target)) openMenu.value = null
 }
 function onKeydown(e) {
-  if (e.key === 'Escape') openMenu.value = null
+  if (e.key === 'Escape') {
+    openMenu.value = null
+    showProfileModal.value = false
+  }
 }
 
 onMounted(() => {
@@ -73,9 +78,9 @@ onBeforeUnmount(() => {
 function toggle(name) {
   openMenu.value = openMenu.value === name ? null : name
 }
-function go(path) {
+function openProfile() {
   openMenu.value = null
-  router.push(path)
+  showProfileModal.value = true
 }
 
 const pageTitle = computed(() => route.matched.at(-1)?.props?.default?.title ?? '')
@@ -170,11 +175,8 @@ const pageTitle = computed(() => route.matched.at(-1)?.props?.default?.title ?? 
               </div>
             </div>
             <div class="gt-menu-sep" />
-            <button type="button" class="gt-menu-item" role="menuitem" @click="go('/dashboard')">
+            <button type="button" class="gt-menu-item" role="menuitem" @click="openProfile">
               <i class="bi bi-person-circle" /> Hồ sơ cá nhân
-            </button>
-            <button v-if="isAdmin()" type="button" class="gt-menu-item" role="menuitem" @click="go('/settings')">
-              <i class="bi bi-gear" /> Cài đặt
             </button>
             <div class="gt-menu-sep" />
             <button type="button" class="gt-menu-item danger" role="menuitem" @click="handleLogout">
@@ -184,5 +186,7 @@ const pageTitle = computed(() => route.matched.at(-1)?.props?.default?.title ?? 
         </Transition>
       </div>
     </div>
+
+    <ProfileModal :open="showProfileModal" @close="showProfileModal = false" />
   </header>
 </template>

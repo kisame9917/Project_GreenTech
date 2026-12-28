@@ -23,7 +23,7 @@ public class User {
     @Column(name = "ma_nhan_vien", length = 20, nullable = false)
     private String maNhanVien;
 
-    @Column(name = "ho_ten", nullable = false, length = 100, columnDefinition = "NVARCHAR(100)")
+    @Column(name = "ho_ten", nullable = false, length = 100)
     private String hoTen;
 
     @Column(name = "ten_dang_nhap", nullable = false, unique = true, length = 50)

@@ -1,6 +1,7 @@
 <script setup>
 import { computed, reactive, ref, watch } from 'vue'
-import { isAdmin } from '../../utils/auth.js'
+import { confirmDialog } from '../../utils/confirm.js'
+import { isAdminOrLeader } from '../../utils/auth.js'
 
 const props = defineProps({
   open: { type: Boolean, default: false },
@@ -10,7 +11,7 @@ const props = defineProps({
 const emit = defineEmits(['close', 'saved'])
 
 const isEdit = computed(() => Boolean(props.project?.maDuAn))
-const isReadOnly = computed(() => isEdit.value && !isAdmin())
+const isReadOnly = computed(() => isEdit.value && !isAdminOrLeader())
 
 const emptyForm = () => ({
   maNhaMay: '',
@@ -23,9 +24,14 @@ const emptyForm = () => ({
 })
 
 const form = reactive(emptyForm())
+const fieldErrors = reactive({})
 const factories = ref([])
 const submitting = ref(false)
 const errorMessage = ref('')
+
+function clearFieldErrors() {
+  Object.keys(fieldErrors).forEach((k) => delete fieldErrors[k])
+}
 
 async function loadFactories() {
   try {
@@ -43,6 +49,7 @@ watch(
   (isOpen) => {
     if (isOpen) {
       errorMessage.value = ''
+      clearFieldErrors()
       if (props.project) {
         Object.assign(form, {
           maNhaMay: props.project.maNhaMay || '',
@@ -64,10 +71,25 @@ watch(
 async function handleSubmit() {
   if (isReadOnly.value) return
   errorMessage.value = ''
-  if (!form.maNhaMay || !form.tenDuAn.trim()) {
-    errorMessage.value = 'Vui lòng chọn Nhà máy và nhập Tên dự án.'
-    return
-  }
+  clearFieldErrors()
+
+  if (!form.maNhaMay) fieldErrors.maNhaMay = 'Vui lòng chọn nhà máy.'
+  if (!form.tenDuAn.trim()) fieldErrors.tenDuAn = 'Vui lòng nhập tên dự án.'
+  if (!isEdit.value && !form.dauMoiLienHe.trim()) fieldErrors.dauMoiLienHe = 'Vui lòng nhập đầu mối liên hệ.'
+  if (!isEdit.value && !form.moTa.trim()) fieldErrors.moTa = 'Vui lòng nhập mô tả công việc.'
+  if (!isEdit.value && !form.yeuCau.trim()) fieldErrors.yeuCau = 'Vui lòng nhập yêu cầu công nhân.'
+
+  if (Object.keys(fieldErrors).length > 0) return
+
+  const ok = await confirmDialog({
+    title: isEdit.value ? 'Xác nhận cập nhật dự án' : 'Xác nhận thêm dự án công nhân',
+    message: isEdit.value
+      ? `Bạn có chắc muốn lưu thay đổi cho dự án "${form.tenDuAn.trim()}"?`
+      : `Bạn có chắc muốn thêm dự án mới "${form.tenDuAn.trim()}"?`,
+    confirmText: isEdit.value ? 'Lưu thay đổi' : 'Thêm mới',
+    variant: 'success',
+  })
+  if (!ok) return
 
   submitting.value = true
   try {
@@ -123,7 +145,7 @@ async function handleSubmit() {
           <button type="button" class="btn-close" aria-label="Đóng" @click="emit('close')" />
         </div>
 
-        <form class="gt-modal-body" @submit.prevent="handleSubmit">
+        <form class="gt-modal-body" novalidate @submit.prevent="handleSubmit">
           <div v-if="errorMessage" class="alert alert-danger py-2 px-3 small mb-3">
             <i class="bi bi-exclamation-circle me-1" />{{ errorMessage }}
           </div>
@@ -132,12 +154,18 @@ async function handleSubmit() {
             <div class="row g-3">
               <div class="col-12">
                 <label class="form-label small fw-semibold">Nhà máy <span class="text-danger">*</span></label>
-                <select v-model="form.maNhaMay" class="form-select form-select-sm" required>
+                <select
+                  v-model="form.maNhaMay"
+                  class="form-select form-select-sm"
+                  :class="{ 'is-empty': !form.maNhaMay, 'is-invalid': Boolean(fieldErrors.maNhaMay) }"
+                  @change="delete fieldErrors.maNhaMay"
+                >
                   <option value="">-- Chọn nhà máy --</option>
                   <option v-for="nm in factories" :key="nm.maNhaMay" :value="nm.maNhaMay">
                     {{ nm.maNhaMay }} - {{ nm.tenNhaMay }}
                   </option>
                 </select>
+                <span v-if="fieldErrors.maNhaMay" class="gt-field-error">{{ fieldErrors.maNhaMay }}</span>
               </div>
 
               <div class="col-12">
@@ -146,9 +174,11 @@ async function handleSubmit() {
                   v-model="form.tenDuAn"
                   type="text"
                   class="form-control form-control-sm"
+                  :class="{ 'is-invalid': Boolean(fieldErrors.tenDuAn) }"
                   placeholder="VD: Tuyển công nhân lắp ráp linh kiện..."
-                  required
+                  @input="delete fieldErrors.tenDuAn"
                 />
+                <span v-if="fieldErrors.tenDuAn" class="gt-field-error">{{ fieldErrors.tenDuAn }}</span>
               </div>
 
               <div class="col-12 col-md-4">
@@ -165,9 +195,11 @@ async function handleSubmit() {
                   v-model="form.dauMoiLienHe"
                   type="text"
                   class="form-control form-control-sm"
+                  :class="{ 'is-invalid': Boolean(fieldErrors.dauMoiLienHe) }"
                   placeholder="Tên / SĐT người phụ trách"
-                  :required="!isEdit"
+                  @input="delete fieldErrors.dauMoiLienHe"
                 />
+                <span v-if="fieldErrors.dauMoiLienHe" class="gt-field-error">{{ fieldErrors.dauMoiLienHe }}</span>
               </div>
 
               <div class="col-12 col-md-4">
@@ -184,9 +216,11 @@ async function handleSubmit() {
                   v-model="form.moTa"
                   rows="3"
                   class="form-control form-control-sm"
+                  :class="{ 'is-invalid': Boolean(fieldErrors.moTa) }"
                   placeholder="Mô tả chi tiết ca làm, mức lương, quyền lợi..."
-                  :required="!isEdit"
+                  @input="delete fieldErrors.moTa"
                 />
+                <span v-if="fieldErrors.moTa" class="gt-field-error">{{ fieldErrors.moTa }}</span>
               </div>
 
               <div class="col-12">
@@ -195,9 +229,11 @@ async function handleSubmit() {
                   v-model="form.yeuCau"
                   rows="3"
                   class="form-control form-control-sm"
+                  :class="{ 'is-invalid': Boolean(fieldErrors.yeuCau) }"
                   placeholder="Độ tuổi, sức khỏe, hồ sơ..."
-                  :required="!isEdit"
+                  @input="delete fieldErrors.yeuCau"
                 />
+                <span v-if="fieldErrors.yeuCau" class="gt-field-error">{{ fieldErrors.yeuCau }}</span>
               </div>
             </div>
           </fieldset>

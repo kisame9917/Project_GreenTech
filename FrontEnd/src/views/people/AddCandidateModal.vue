@@ -1,8 +1,9 @@
 <script setup>
 import { computed, reactive, ref, watch } from 'vue'
 import { authUser, canEditOwned, isAdmin, isHr, isLeader } from '../../utils/auth.js'
-import { isValidCccd, isValidPhone } from '../../utils/validators.js'
+import { isOlderThan15, isValidCccd, isValidName, isValidPhone, sanitizeDigits, sanitizeName } from '../../utils/validators.js'
 import { showToast } from '../../utils/toast.js'
+import { confirmDialog } from '../../utils/confirm.js'
 import CccdScannerModal from '../../components/CccdScannerModal.vue'
 
 const props = defineProps({
@@ -47,8 +48,33 @@ const projects = ref([])
 const activeHrs = ref([])
 const submitting = ref(false)
 const errorMessage = ref('')
+const fieldErrors = reactive({})
 const showCccdScanner = ref(false)
 const scanSuccessMessage = ref('')
+
+function clearFieldErrors() {
+  Object.keys(fieldErrors).forEach((k) => delete fieldErrors[k])
+}
+
+function validateField(field) {
+  if (field === 'hoTen') {
+    if (!form.hoTen.trim()) fieldErrors.hoTen = 'Vui lòng nhập họ và tên.'
+    else if (!isValidName(form.hoTen)) fieldErrors.hoTen = 'Họ và tên chỉ được chứa chữ cái và khoảng trắng.'
+    else delete fieldErrors.hoTen
+  } else if (field === 'ngaySinh') {
+    if (!form.ngaySinh) fieldErrors.ngaySinh = 'Vui lòng chọn ngày sinh.'
+    else if (!isOlderThan15(form.ngaySinh)) fieldErrors.ngaySinh = 'Ngày sinh phải lớn hơn 15 tuổi.'
+    else delete fieldErrors.ngaySinh
+  } else if (field === 'soCccd') {
+    if (!form.soCccd.trim()) fieldErrors.soCccd = 'Vui lòng nhập số CCCD.'
+    else if (!isValidCccd(form.soCccd)) fieldErrors.soCccd = 'Số CCCD phải gồm đúng 12 chữ số.'
+    else delete fieldErrors.soCccd
+  } else if (field === 'soDienThoai') {
+    if (!form.soDienThoai.trim()) fieldErrors.soDienThoai = 'Vui lòng nhập số điện thoại.'
+    else if (!isValidPhone(form.soDienThoai)) fieldErrors.soDienThoai = 'Số điện thoại phải gồm đúng 10 chữ số và bắt đầu bằng số 0.'
+    else delete fieldErrors.soDienThoai
+  }
+}
 
 const cvInputRef = ref(null)
 const selectedCvFile = ref(null)
@@ -152,6 +178,7 @@ watch(
   (isOpen) => {
     if (isOpen) {
       errorMessage.value = ''
+      clearFieldErrors()
       scanSuccessMessage.value = ''
       showCccdScanner.value = false
       selectedCvFile.value = null
@@ -187,18 +214,46 @@ watch(
 async function handleSubmit() {
   if (isReadOnly.value) return
   errorMessage.value = ''
-  if (!form.hoTen.trim() || !form.ngaySinh || !form.soCccd.trim() || !form.soDienThoai.trim()) {
-    errorMessage.value = 'Vui lòng nhập đầy đủ Họ tên, Ngày sinh, Số CCCD và Số điện thoại.'
-    return
+  clearFieldErrors()
+
+  if (!form.hoTen.trim()) fieldErrors.hoTen = 'Vui lòng nhập họ và tên.'
+  if (!form.ngaySinh) {
+    fieldErrors.ngaySinh = 'Vui lòng chọn ngày sinh.'
+  } else if (!isOlderThan15(form.ngaySinh)) {
+    fieldErrors.ngaySinh = 'Ngày sinh phải lớn hơn 15 tuổi.'
   }
-  if (!isValidCccd(form.soCccd)) {
-    errorMessage.value = 'Số CCCD phải gồm đúng 12 chữ số.'
-    return
+  if (!form.soCccd.trim()) {
+    fieldErrors.soCccd = 'Vui lòng nhập số CCCD.'
+  } else if (!isValidCccd(form.soCccd)) {
+    fieldErrors.soCccd = 'Số CCCD phải gồm đúng 12 chữ số.'
   }
-  if (!isValidPhone(form.soDienThoai)) {
-    errorMessage.value = 'Số điện thoại phải gồm đúng 10 chữ số và bắt đầu bằng số 0.'
-    return
+  if (!form.soDienThoai.trim()) {
+    fieldErrors.soDienThoai = 'Vui lòng nhập số điện thoại.'
+  } else if (!isValidPhone(form.soDienThoai)) {
+    fieldErrors.soDienThoai = 'Số điện thoại phải gồm đúng 10 chữ số và bắt đầu bằng số 0.'
   }
+  if (!isEdit.value) {
+    if (!form.hocVan) fieldErrors.hocVan = 'Vui lòng chọn học vấn.'
+    if (!form.diaChiCccd.trim()) fieldErrors.diaChiCccd = 'Vui lòng nhập địa chỉ theo CCCD.'
+    if (!form.ngoaiNguTrinhDo.trim()) fieldErrors.ngoaiNguTrinhDo = 'Vui lòng nhập ngoại ngữ & trình độ.'
+    if (!form.chungChiChuyenMon.trim()) fieldErrors.chungChiChuyenMon = 'Vui lòng nhập chứng chỉ chuyên môn.'
+    if (!String(form.mucLuongMongMuon || '').replace(/\D/g, '')) {
+      fieldErrors.mucLuongMongMuon = 'Vui lòng nhập mức lương mong muốn.'
+    }
+    if (!form.maDuAn) fieldErrors.maDuAn = 'Vui lòng chọn dự án ứng viên.'
+  }
+
+  if (Object.keys(fieldErrors).length > 0) return
+
+  const ok = await confirmDialog({
+    title: isEdit.value ? 'Xác nhận cập nhật ứng viên' : 'Xác nhận thêm ứng viên',
+    message: isEdit.value
+      ? `Bạn có chắc muốn lưu thay đổi cho ứng viên "${form.hoTen.trim()}"?`
+      : `Bạn có chắc muốn thêm ứng viên mới "${form.hoTen.trim()}"?`,
+    confirmText: isEdit.value ? 'Lưu thay đổi' : 'Thêm mới',
+    variant: 'success',
+  })
+  if (!ok) return
 
   submitting.value = true
   try {
@@ -302,7 +357,7 @@ async function handleSubmit() {
           </div>
         </div>
 
-        <form class="gt-modal-body" @submit.prevent="handleSubmit">
+        <form class="gt-modal-body" novalidate @submit.prevent="handleSubmit">
           <div v-if="scanSuccessMessage" class="alert alert-success py-2 px-3 small mb-3 d-flex align-items-center justify-content-between">
             <span><i class="bi bi-check-circle me-1" />{{ scanSuccessMessage }}</span>
             <button type="button" class="btn-close btn-sm" aria-label="Đóng thông báo" @click="scanSuccessMessage = ''" />
@@ -316,12 +371,29 @@ async function handleSubmit() {
           <div class="row g-3">
             <div class="col-12 col-md-6">
               <label class="form-label small fw-semibold">Họ và tên <span class="text-danger">*</span></label>
-              <input v-model="form.hoTen" type="text" class="form-control form-control-sm" placeholder="Nguyễn Văn A" required />
+              <input
+                :value="form.hoTen"
+                type="text"
+                class="form-control form-control-sm"
+                :class="{ 'is-invalid': Boolean(fieldErrors.hoTen) }"
+                placeholder="Nguyễn Văn A"
+                @input="(e) => { const v = sanitizeName(e.target.value); form.hoTen = v; e.target.value = v; validateField('hoTen') }"
+                @blur="validateField('hoTen')"
+              />
+              <span v-if="fieldErrors.hoTen" class="gt-field-error">{{ fieldErrors.hoTen }}</span>
             </div>
 
             <div class="col-12 col-md-3">
               <label class="form-label small fw-semibold">Ngày sinh <span class="text-danger">*</span></label>
-              <input v-model="form.ngaySinh" type="date" class="form-control form-control-sm" required />
+              <input
+                v-model="form.ngaySinh"
+                type="date"
+                class="form-control form-control-sm"
+                :class="{ 'is-empty': !form.ngaySinh, 'is-invalid': Boolean(fieldErrors.ngaySinh) }"
+                @change="validateField('ngaySinh')"
+                @blur="validateField('ngaySinh')"
+              />
+              <span v-if="fieldErrors.ngaySinh" class="gt-field-error">{{ fieldErrors.ngaySinh }}</span>
             </div>
 
             <div class="col-12 col-md-3">
@@ -334,25 +406,49 @@ async function handleSubmit() {
 
             <div class="col-12 col-md-4">
               <label class="form-label small fw-semibold">Số CCCD <span class="text-danger">*</span></label>
-              <input v-model="form.soCccd" type="text" class="form-control form-control-sm" placeholder="001092001234" required />
+              <input
+                :value="form.soCccd"
+                type="text"
+                inputmode="numeric"
+                maxlength="12"
+                class="form-control form-control-sm"
+                :class="{ 'is-invalid': Boolean(fieldErrors.soCccd) }"
+                placeholder="001092001234"
+                @input="(e) => { const v = sanitizeDigits(e.target.value, 12); form.soCccd = v; e.target.value = v; validateField('soCccd') }"
+                @blur="validateField('soCccd')"
+              />
+              <span v-if="fieldErrors.soCccd" class="gt-field-error">{{ fieldErrors.soCccd }}</span>
             </div>
 
             <div class="col-12 col-md-4">
               <label class="form-label small fw-semibold">Số điện thoại <span class="text-danger">*</span></label>
-              <input v-model="form.soDienThoai" type="text" class="form-control form-control-sm" placeholder="09xxxxxxxx" required />
+              <input
+                :value="form.soDienThoai"
+                type="text"
+                inputmode="numeric"
+                maxlength="10"
+                class="form-control form-control-sm"
+                :class="{ 'is-invalid': Boolean(fieldErrors.soDienThoai) }"
+                placeholder="09xxxxxxxx"
+                @input="(e) => { const v = sanitizeDigits(e.target.value, 10); form.soDienThoai = v; e.target.value = v; validateField('soDienThoai') }"
+                @blur="validateField('soDienThoai')"
+              />
+              <span v-if="fieldErrors.soDienThoai" class="gt-field-error">{{ fieldErrors.soDienThoai }}</span>
             </div>
 
             <div class="col-12 col-md-4">
               <label class="form-label small fw-semibold">Học vấn <span v-if="!isEdit" class="text-danger">*</span></label>
-              <select v-model="form.hocVan" class="form-select form-select-sm" :required="!isEdit">
+              <select v-model="form.hocVan" class="form-select form-select-sm" :class="{ 'is-empty': !form.hocVan, 'is-invalid': Boolean(fieldErrors.hocVan) }" @change="delete fieldErrors.hocVan">
                 <option value="">-- Chọn học vấn --</option>
                 <option v-for="hv in HOC_VAN_OPTIONS" :key="hv" :value="hv">{{ hv }}</option>
               </select>
+              <span v-if="fieldErrors.hocVan" class="gt-field-error">{{ fieldErrors.hocVan }}</span>
             </div>
 
             <div class="col-12 col-md-8">
               <label class="form-label small fw-semibold">Địa chỉ theo CCCD <span v-if="!isEdit" class="text-danger">*</span></label>
-              <input v-model="form.diaChiCccd" type="text" class="form-control form-control-sm" placeholder="Quận/Huyện, Tỉnh/Thành phố" :required="!isEdit" />
+              <input v-model="form.diaChiCccd" type="text" class="form-control form-control-sm" :class="{ 'is-invalid': Boolean(fieldErrors.diaChiCccd) }" placeholder="Quận/Huyện, Tỉnh/Thành phố" @input="delete fieldErrors.diaChiCccd" />
+              <span v-if="fieldErrors.diaChiCccd" class="gt-field-error">{{ fieldErrors.diaChiCccd }}</span>
             </div>
 
             <div class="col-12 col-md-4">
@@ -365,12 +461,14 @@ async function handleSubmit() {
 
             <div class="col-12 col-md-6">
               <label class="form-label small fw-semibold">Ngoại ngữ &amp; trình độ <span v-if="!isEdit" class="text-danger">*</span></label>
-              <input v-model="form.ngoaiNguTrinhDo" type="text" class="form-control form-control-sm" placeholder="VD: Tiếng Anh - TOEIC 750" :required="!isEdit" />
+              <input v-model="form.ngoaiNguTrinhDo" type="text" class="form-control form-control-sm" :class="{ 'is-invalid': Boolean(fieldErrors.ngoaiNguTrinhDo) }" placeholder="VD: Tiếng Anh - TOEIC 750" @input="delete fieldErrors.ngoaiNguTrinhDo" />
+              <span v-if="fieldErrors.ngoaiNguTrinhDo" class="gt-field-error">{{ fieldErrors.ngoaiNguTrinhDo }}</span>
             </div>
 
             <div class="col-12 col-md-6">
               <label class="form-label small fw-semibold">Chứng chỉ chuyên môn <span v-if="!isEdit" class="text-danger">*</span></label>
-              <input v-model="form.chungChiChuyenMon" type="text" class="form-control form-control-sm" placeholder="VD: PLC Siemens, ISO 9001..." :required="!isEdit" />
+              <input v-model="form.chungChiChuyenMon" type="text" class="form-control form-control-sm" :class="{ 'is-invalid': Boolean(fieldErrors.chungChiChuyenMon) }" placeholder="VD: PLC Siemens, ISO 9001..." @input="delete fieldErrors.chungChiChuyenMon" />
+              <span v-if="fieldErrors.chungChiChuyenMon" class="gt-field-error">{{ fieldErrors.chungChiChuyenMon }}</span>
             </div>
 
             <div class="col-12 col-md-4">
@@ -380,10 +478,11 @@ async function handleSubmit() {
                 type="text"
                 inputmode="numeric"
                 class="form-control form-control-sm"
+                :class="{ 'is-invalid': Boolean(fieldErrors.mucLuongMongMuon) }"
                 placeholder="20.000.000"
-                :required="!isEdit"
-                @input="handleSalaryInput"
+                @input="handleSalaryInput($event); delete fieldErrors.mucLuongMongMuon"
               />
+              <span v-if="fieldErrors.mucLuongMongMuon" class="gt-field-error">{{ fieldErrors.mucLuongMongMuon }}</span>
             </div>
 
             <div class="col-12 col-md-4">
@@ -395,20 +494,21 @@ async function handleSubmit() {
 
             <div class="col-12 col-md-4">
               <label class="form-label small fw-semibold">Dự án ứng viên <span v-if="!isEdit" class="text-danger">*</span></label>
-              <select v-model="form.maDuAn" class="form-select form-select-sm" :required="!isEdit">
+              <select v-model="form.maDuAn" class="form-select form-select-sm" :class="{ 'is-empty': !form.maDuAn, 'is-invalid': Boolean(fieldErrors.maDuAn) }" @change="delete fieldErrors.maDuAn">
                 <option value="">-- Chưa chọn dự án --</option>
                 <option v-for="p in projects" :key="p.maDuAn" :value="p.maDuAn">
                   {{ p.maDuAn }} - {{ p.tenDuAn }}
                 </option>
               </select>
+              <span v-if="fieldErrors.maDuAn" class="gt-field-error">{{ fieldErrors.maDuAn }}</span>
             </div>
 
             <div v-if="canAssignHr()" class="col-12">
               <label class="form-label small fw-semibold">Nhân viên phụ trách</label>
-              <select v-model="form.maNhanVien" class="form-select form-select-sm">
-                <option value="">Cá nhân ({{ authUser?.hoTen || authUser?.tenDangNhap }})</option>
+              <select v-model="form.maNhanVien" class="form-select form-select-sm" :class="{ 'is-empty': !form.maNhanVien }">
+                <option value="" disabled hidden>-- Chọn nhân viên phụ trách --</option>
                 <option v-for="hr in activeHrs" :key="hr.maNhanVien" :value="hr.maNhanVien">
-                  {{ hr.maNhanVien }} - {{ hr.hoTen }} (HR)
+                  {{ hr.maNhanVien }} - {{ hr.maVaiTro || 'HR' }} - {{ hr.hoTen }}
                 </option>
               </select>
             </div>

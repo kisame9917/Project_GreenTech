@@ -39,13 +39,13 @@ public class NhaMayController {
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     public NhaMay createFactory(@RequestBody NhaMay payload) {
-        currentUserHelper.requireAdmin();
+        currentUserHelper.requireAdminOrLeader();
         return nhaMayService.create(payload);
     }
 
     @PutMapping("/{id}")
     public NhaMay updateFactory(@PathVariable("id") String maNhaMay, @RequestBody NhaMay payload) {
-        currentUserHelper.requireAdmin();
+        currentUserHelper.requireAdminOrLeader();
         return nhaMayService.update(maNhaMay, payload);
     }
 
