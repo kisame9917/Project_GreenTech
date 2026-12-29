@@ -1,11 +1,14 @@
 <script setup>
 import { computed, onMounted, reactive, ref } from 'vue'
+import { useRouter } from 'vue-router'
 import FilterPanel from '../shared/FilterPanel.vue'
 import DataTableCard from '../shared/DataTableCard.vue'
 import AddFactoryModal from './AddFactoryModal.vue'
-import { isAdmin, isAdminOrLeader, isHr } from '../../utils/auth.js'
+import { clearAuthUser, isAdmin, isAdminOrLeader, isHr } from '../../utils/auth.js'
 import { showToast } from '../../utils/toast.js'
 import { confirmDialog } from '../../utils/confirm.js'
+
+const router = useRouter()
 
 const props = defineProps({
   title: { type: String, default: '' }, // do router truyền vào (Header dùng), không hiển thị ở đây
@@ -18,8 +21,16 @@ const props = defineProps({
 
 const fetchedItems = ref([])
 const isFetching = ref(false)
+const savingIds = ref(new Set())
 const showAddFactoryModal = ref(false)
 const editingFactory = ref(null)
+
+function setSaving(id, on) {
+  const next = new Set(savingIds.value)
+  if (on) next.add(id)
+  else next.delete(id)
+  savingIds.value = next
+}
 
 function openAddFactory() {
   editingFactory.value = null
@@ -97,6 +108,57 @@ async function handleDeleteFactory(row) {
     showToast(`Đã xóa nhà máy "${row.companyName}".`)
   } catch (err) {
     showToast(err.message || 'Xóa nhà máy thất bại.', 'danger')
+  }
+}
+
+async function handleToggleStatus(row) {
+  if (!isAdminOrLeader()) return
+
+  const nextActive = row.status !== 'active'
+  const nextLabel = nextActive ? 'Hoạt động' : 'Ngừng'
+  const ok = await confirmDialog({
+    title: 'Xác nhận đổi trạng thái nhà máy',
+    message: `Bạn có chắc muốn chuyển trạng thái nhà máy "${row.companyName}" (#${row.id}) sang "${nextLabel}"?`,
+    confirmText: 'Xác nhận',
+    variant: 'warning',
+  })
+  if (!ok) return
+
+  const raw = row.raw || {}
+  const payload = {
+    tenNhaMay: raw.tenNhaMay ?? row.companyName,
+    khuCongNghiep: raw.khuCongNghiep ?? null,
+    tinhThanhPho: raw.tinhThanhPho ?? null,
+    diaChiChiTiet: raw.diaChiChiTiet ?? null,
+    nganhNgheSanXuat: raw.nganhNgheSanXuat ?? null,
+    trangThaiHopTac: nextActive,
+  }
+
+  setSaving(row.id, true)
+  try {
+    const res = await fetch(`/api/nha-may/${encodeURIComponent(row.id)}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'include',
+      body: JSON.stringify(payload),
+    })
+    if (res.status === 401) {
+      clearAuthUser()
+      router.replace('/login')
+      return
+    }
+    const data = await res.json().catch(() => ({}))
+    if (!res.ok) throw new Error(data.message || `HTTP ${res.status}`)
+
+    const idx = fetchedItems.value.findIndex((item) => item.id === row.id)
+    if (idx >= 0) {
+      fetchedItems.value[idx] = mapFactory(data)
+    }
+    showToast(`Đã chuyển trạng thái nhà máy "${row.companyName}" sang "${nextLabel}".`)
+  } catch (err) {
+    showToast(err.message || 'Cập nhật trạng thái nhà máy thất bại.', 'danger')
+  } finally {
+    setSaving(row.id, false)
   }
 }
 
@@ -196,7 +258,19 @@ const columns = [
         <a href="#" class="gt-link" @click.prevent>{{ row.companyName }}</a>
       </template>
       <template #cell-status="{ row }">
-        <span v-if="STATUS[row.status]" class="badge gt-status" :class="`gt-status-${STATUS[row.status].tone}`">
+        <button
+          v-if="STATUS[row.status] && isAdminOrLeader()"
+          type="button"
+          class="badge gt-status gt-status-toggle-btn"
+          :class="`gt-status-${STATUS[row.status].tone}`"
+          :disabled="savingIds.has(row.id)"
+          title="Bấm để chuyển trạng thái"
+          @click.stop="handleToggleStatus(row)"
+        >
+          <span v-if="savingIds.has(row.id)" class="spinner-border spinner-border-sm me-1" />
+          {{ STATUS[row.status].label }}
+        </button>
+        <span v-else-if="STATUS[row.status]" class="badge gt-status" :class="`gt-status-${STATUS[row.status].tone}`">
           {{ STATUS[row.status].label }}
         </span>
         <span v-else>—</span>
@@ -211,3 +285,21 @@ const columns = [
     />
   </div>
 </template>
+
+<style scoped>
+.gt-status-toggle-btn {
+  border: none;
+  cursor: pointer;
+  transition: opacity 0.15s ease, transform 0.12s ease;
+}
+
+.gt-status-toggle-btn:hover:not(:disabled) {
+  opacity: 0.85;
+  transform: translateY(-1px);
+}
+
+.gt-status-toggle-btn:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+</style>

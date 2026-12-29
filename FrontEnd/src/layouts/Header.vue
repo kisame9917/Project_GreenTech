@@ -104,7 +104,7 @@ const pageTitle = computed(() => route.matched.at(-1)?.props?.default?.title ?? 
 
       <div class="gt-header-heading min-w-0">
         <div class="gt-header-title text-truncate">
-          GreenTech <span class="gt-header-title-accent">ATS</span>
+          GreenTech <span class="gt-header-title-accent"></span>
           <span v-if="pageTitle" class="gt-header-page d-none d-md-inline">
             <i class="bi bi-chevron-right" /> {{ pageTitle }}
           </span>

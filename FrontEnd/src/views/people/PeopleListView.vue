@@ -365,11 +365,11 @@ const pageNumbers = computed(() => {
 const summary = computed(() => {
   const count = (...keys) => filtered.value.filter((c) => keys.includes(c.status)).length
   return [
-    { label: 'Đang làm việc', value: count('Đang làm việc'), cls: 'text-success' },
-    { label: 'Sẵn sàng', value: count('Sẵn sàng nhận việc', 'Sẵn sàng đi làm'), cls: 'text-primary' },
-    { label: 'Tạm nghỉ', value: count('Tạm nghỉ'), cls: 'text-warning' },
-    { label: 'PV trượt', value: count('PV trượt'), cls: 'text-danger' },
-    { label: 'Đã nghỉ việc', value: count('Đã nghỉ việc'), cls: 'text-secondary' },
+    { label: 'Đang làm việc', value: count('Đang làm việc'), icon: 'bi-person-check', tone: 'green' },
+    { label: 'Sẵn sàng', value: count('Sẵn sàng nhận việc', 'Sẵn sàng đi làm'), icon: 'bi-person-plus', tone: 'blue' },
+    { label: 'Tạm nghỉ', value: count('Tạm nghỉ'), icon: 'bi-pause-circle', tone: 'amber' },
+    { label: 'PV trượt', value: count('PV trượt'), icon: 'bi-x-circle', tone: 'red' },
+    { label: 'Đã nghỉ việc', value: count('Đã nghỉ việc'), icon: 'bi-person-dash', tone: 'slate' },
   ]
 })
 
@@ -423,7 +423,7 @@ const columns = computed(() => {
       { key: 'education', label: 'Học vấn' },
       { key: 'applicationDate', label: 'Ngày tạo', sortable: true },
       { key: 'status', label: 'Trạng thái' },
-      { key: 'owner', label: 'Người phụ trách' },
+      // { key: 'owner', label: 'Người phụ trách' },
     ]
   }
   return [
@@ -525,17 +525,20 @@ const columns = computed(() => {
     </section>
 
     <!-- Summary -->
-    <div class="gt-summary">
-      <div v-for="s in summary" :key="s.label" class="gt-summary-chip">
-        <span class="gt-summary-label">{{ s.label }}</span>
-        <span class="gt-summary-value" :class="s.cls">{{ s.value }}</span>
+    <div class="gt-stats">
+      <div v-for="s in summary" :key="s.label" class="gt-stat">
+        <span class="gt-stat-icon" :class="`tone-${s.tone}`"><i class="bi" :class="s.icon" /></span>
+        <div>
+          <div class="gt-stat-label">{{ s.label }}</div>
+          <div class="gt-stat-value">{{ s.value }}</div>
+        </div>
       </div>
     </div>
 
     <!-- Table (below) -->
     <section class="gt-card gt-table-card">
       <div class="gt-table-toolbar">
-        <span class="fw-semibold text-secondary small">Kết quả</span>
+        <span class="fw-semibold text-secondary small">Danh sách {{ title.toLowerCase() }}</span>
         <select v-model.number="limit" class="form-select form-select-sm w-auto" @change="changeLimit">
           <option v-for="s in [10, 20, 50]" :key="s" :value="s">{{ s }} dòng/trang</option>
         </select>
@@ -607,7 +610,7 @@ const columns = computed(() => {
                   {{ getStatusInfo(r.status).label }}
                 </span>
               </td>
-              <td class="nw">{{ r.owner }}</td>
+              <td v-if="!isWorker" class="nw">{{ r.owner }}</td>
               <!--
               <td class="text-nowrap gt-col-actions" @click.stop>
                 <button v-if="canEditOwned(r.ownerId)" type="button" class="gt-row-btn" title="Sửa" @click="openEditPerson(r)"><i class="bi bi-pencil-square" /></button>

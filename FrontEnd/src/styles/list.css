@@ -172,30 +172,31 @@
 /* Ô ngày chưa chọn: chữ mm/dd/yyyy nhạt */
 .gt-filter input[type="date"]:invalid::-webkit-datetime-edit,
 .gt-filter input[type="date"].is-empty::-webkit-datetime-edit { color: #b6c0ba; }
-/* Thẻ thống kê (trang Dự án) */
-.gt-stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.75rem; }
-@media (min-width: 768px) { .gt-stats { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
-@media (min-width: 1200px) { .gt-stats { grid-template-columns: repeat(6, minmax(0, 1fr)); } }
+/* Thẻ thống kê (dùng chung cho trang Ứng viên, Công nhân, Dự án) */
+.gt-stats { display: flex; flex-wrap: wrap; gap: 0.65rem; }
 .gt-stat {
   display: flex;
   align-items: center;
-  gap: 0.75rem;
-  padding: 0.8rem 1rem;
+  gap: 0.65rem;
+  min-width: 150px;
+  padding: 0.55rem 0.9rem;
   background: #fff;
   border: 1px solid var(--gt-border);
-  border-radius: 1rem;
+  border-radius: 0.85rem;
   box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
 }
 .gt-stat-icon {
-  width: 40px; height: 40px;
+  width: 32px; height: 32px;
   display: inline-flex; align-items: center; justify-content: center;
-  border-radius: 0.75rem;
-  font-size: 1.15rem;
+  border-radius: 0.6rem;
+  font-size: 1rem;
   flex-shrink: 0;
 }
 .gt-stat-icon.tone-brand { background: var(--gt-brand-100); color: var(--gt-brand-700); }
 .gt-stat-icon.tone-green { background: #dcfce7; color: #15803d; }
 .gt-stat-icon.tone-blue { background: #dbeafe; color: #1d4ed8; }
 .gt-stat-icon.tone-amber { background: #fef3c7; color: #b45309; }
-.gt-stat-label { font-size: 0.75rem; color: var(--gt-text-muted); line-height: 1.2; }
-.gt-stat-value { font-size: 1.25rem; font-weight: 800; color: var(--gt-text-main); line-height: 1.2; }
+.gt-stat-icon.tone-red { background: #fee2e2; color: #b91c1c; }
+.gt-stat-icon.tone-slate { background: #f1f5f9; color: #475569; }
+.gt-stat-label { font-size: 0.73rem; color: var(--gt-text-muted); line-height: 1.2; }
+.gt-stat-value { font-size: 1.08rem; font-weight: 800; color: var(--gt-text-main); line-height: 1.2; }

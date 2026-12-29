@@ -38,7 +38,7 @@ const navGroups = computed(() => [
         {
           label: 'Hệ thống',
           items: [
-            { to: '/settings', label: 'Cài đặt', icon: 'bi-gear' },
+            { to: '/settings', label: 'Quản lý', icon: 'bi-gear' },
           ],
         },
       ]
@@ -59,7 +59,7 @@ const currentYear = new Date().getFullYear()
     aria-label="Thanh điều hướng chính"
   >
     <div class="gt-sidebar-brand">
-      <RouterLink to="/dashboard" class="gt-brand-link" title="GreenTech ATS">
+      <RouterLink to="/dashboard" class="gt-brand-link" title="GreenTech">
         <img src="/logo.png" alt="GreenTech" class="gt-sidebar-logo" />
       </RouterLink>
       <button
@@ -92,7 +92,7 @@ const currentYear = new Date().getFullYear()
     </nav>
 
     <div class="gt-sidebar-footer">
-      <span class="gt-nav-text">© {{ currentYear }} GreenTech ATS</span>
+      <span class="gt-nav-text">© {{ currentYear }} GreenTech</span>
       <span class="gt-footer-mini">©{{ String(currentYear).slice(2) }}</span>
     </div>
   </aside>

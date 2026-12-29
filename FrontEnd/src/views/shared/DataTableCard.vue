@@ -9,6 +9,7 @@ const props = defineProps({
   columns: { type: Array, required: true },
   loading: { type: Boolean, default: false },
   entity: { type: String, default: 'dòng' }, // dùng cho thông báo "Đã chọn N ..."
+  title: { type: String, default: '' },
   emptyText: { type: String, default: 'Chưa có dữ liệu.' },
   defaultSort: { type: Object, default: () => ({ key: '', order: 'desc' }) },
   rowKey: { type: String, default: 'id' },
@@ -72,7 +73,7 @@ const emit = defineEmits(['delete-selected', 'row-click', 'view', 'edit', 'delet
 <template>
   <section class="gt-card gt-table-card">
     <div class="gt-table-toolbar">
-      <span class="fw-semibold text-secondary small">Kết quả</span>
+      <span class="fw-semibold text-secondary small">{{ title || (entity !== 'dòng' ? `Danh sách ${entity}` : 'Kết quả') }}</span>
       <select v-model.number="limit" class="form-select form-select-sm w-auto" @change="changeLimit">
         <option v-for="s in [10, 20, 50]" :key="s" :value="s">{{ s }} dòng/trang</option>
       </select>

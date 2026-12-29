@@ -45,6 +45,7 @@ async function handleSubmit() {
       : '/dashboard'
     router.replace(redirect)
   } catch (err) {
+    form.matKhau = ''
     errorMessage.value = err.message || 'Không thể kết nối tới máy chủ.'
   } finally {
     submitting.value = false

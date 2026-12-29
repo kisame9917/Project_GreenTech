@@ -295,16 +295,6 @@ const columns = computed(() => {
       </div>
     </div>
 
-    <div class="gt-stats">
-      <div v-for="s in stats" :key="s.label" class="gt-stat">
-        <span class="gt-stat-icon" :class="`tone-${s.tone}`"><i class="bi" :class="s.icon" /></span>
-        <div>
-          <div class="gt-stat-label">{{ s.label }}</div>
-          <div class="gt-stat-value">{{ s.value }}</div>
-        </div>
-      </div>
-    </div>
-
     <FilterPanel :active-count="activeCount" @apply="apply" @clear="clear">
       <div class="col-12 col-md-6" :class="projectType === 'worker' ? 'col-xl-4' : 'col-xl-6'">
         <label class="form-label">Tìm kiếm</label>
@@ -334,11 +324,22 @@ const columns = computed(() => {
       </div>
     </FilterPanel>
 
+    <div class="gt-stats">
+      <div v-for="s in stats" :key="s.label" class="gt-stat">
+        <span class="gt-stat-icon" :class="`tone-${s.tone}`"><i class="bi" :class="s.icon" /></span>
+        <div>
+          <div class="gt-stat-label">{{ s.label }}</div>
+          <div class="gt-stat-value">{{ s.value }}</div>
+        </div>
+      </div>
+    </div>
+
     <DataTableCard
       :rows="filtered"
       :columns="columns"
       :loading="isLoading"
       entity="dự án"
+      :title="`Danh sách ${profile.label.toLowerCase()}`"
       empty-text="Chưa có dự án."
       :default-sort="{ key: 'id', order: 'desc' }"
       clickable

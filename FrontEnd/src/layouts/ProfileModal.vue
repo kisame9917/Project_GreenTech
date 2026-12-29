@@ -197,6 +197,7 @@ async function handleSubmit() {
                   type="text"
                   class="form-control form-control-sm"
                   :class="{ 'is-invalid': Boolean(fieldErrors.tenDangNhap) }"
+                  disabled
                   placeholder="nguyenvana"
                   @input="delete fieldErrors.tenDangNhap"
                 />
@@ -221,12 +222,12 @@ async function handleSubmit() {
 
               <div class="col-12 col-md-3">
                 <label class="form-label small fw-semibold">Vai trò</label>
-                <input :value="form.maVaiTro" type="text" class="form-control form-control-sm bg-light" disabled />
+                <input :value="form.maVaiTro" type="text" class="form-control form-control-sm" disabled />
               </div>
 
               <div class="col-12 col-md-3">
                 <label class="form-label small fw-semibold">Trạng thái</label>
-                <input :value="form.trangThai ? 'Hoạt động' : 'Đã nghỉ'" type="text" class="form-control form-control-sm bg-light" disabled />
+                <input :value="form.trangThai ? 'Hoạt động' : 'Đã nghỉ'" type="text" class="form-control form-control-sm" disabled />
               </div>
 
               <div class="col-12">

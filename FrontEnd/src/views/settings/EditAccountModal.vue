@@ -182,6 +182,7 @@ async function handleSubmit() {
                   type="text"
                   class="form-control form-control-sm"
                   :class="{ 'is-invalid': Boolean(fieldErrors.tenDangNhap) }"
+                  :disabled="isEdit"
                   placeholder="nguyenvana"
                   @input="delete fieldErrors.tenDangNhap"
                 />
