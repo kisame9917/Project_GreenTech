@@ -39,7 +39,7 @@ function getPresetRange(presetKey) {
 
 const preset = ref('all')
 const filters = reactive({ fromDate: '', toDate: '', owner: '' })
-const activeView = ref('hr') // 'hr' | 'project'
+const activeView = ref('hr') // 'hr' | 'project' | 'factory'
 const projectTab = ref('all') // 'all' | 'candidate' | 'worker'
 
 function selectPreset(key) {
@@ -126,6 +126,7 @@ function normalizeRecord(item, type) {
     projectName,
     createdDate,
     statusBucket: classifyStatus(item.trangThai),
+    raw: item,
   }
 }
 
@@ -331,6 +332,50 @@ const projectTotal = computed(() =>
   ),
 )
 
+// Bảng thống kê theo Nhà máy
+const factoryRows = computed(() => {
+  const map = new Map()
+  for (const r of filteredRecords.value) {
+    const factoryName = projectFactoryMap.value.get(r.projectId) || projectFactoryMap.value.get(r.projectName) || 'Chưa gắn nhà máy'
+    if (!map.has(factoryName)) {
+      map.set(factoryName, {
+        id: factoryName,
+        name: factoryName,
+        candidate: 0,
+        worker: 0,
+        total: 0,
+        working: 0,
+        ready: 0,
+        paused: 0,
+        failed: 0,
+        resigned: 0,
+      })
+    }
+    const row = map.get(factoryName)
+    row.total++
+    if (r.type === 'candidate') row.candidate++
+    else row.worker++
+    row[r.statusBucket]++
+  }
+  return Array.from(map.values()).sort((a, b) => b.total - a.total || b.working - a.working)
+})
+
+const factoryTotal = computed(() =>
+  factoryRows.value.reduce(
+    (acc, r) => ({
+      candidate: acc.candidate + r.candidate,
+      worker: acc.worker + r.worker,
+      total: acc.total + r.total,
+      working: acc.working + r.working,
+      ready: acc.ready + r.ready,
+      paused: acc.paused + r.paused,
+      failed: acc.failed + r.failed,
+      resigned: acc.resigned + r.resigned,
+    }),
+    { candidate: 0, worker: 0, total: 0, working: 0, ready: 0, paused: 0, failed: 0, resigned: 0 },
+  ),
+)
+
 function buildStyledSheet(XLSX, titleText, subtitleText, headers, dataRows) {
   const aoa = [[titleText], [subtitleText], [], headers, ...dataRows]
   const ws = XLSX.utils.aoa_to_sheet(aoa)
@@ -441,6 +486,115 @@ async function exportReportExcel() {
   XLSX.writeFile(wb, `bao-cao-thong-ke-${todayIso}.xlsx`)
   showToast('Đã xuất báo cáo thống kê Excel thành công.')
 }
+const detailTarget = ref(null) // { mode: 'owner' | 'project', id, name, factoryName?, typeLabel? } | null
+const detailType = ref('all') // 'all' | 'candidate' | 'worker'
+const detailSearch = ref('')
+
+function openOwnerDetail(row) {
+  detailTarget.value = { mode: 'owner', id: row.id, name: row.name }
+  detailType.value = 'all'
+  detailSearch.value = ''
+}
+
+function openProjectDetail(row) {
+  detailTarget.value = {
+    mode: 'project',
+    id: row.id,
+    name: row.name,
+    factoryName: row.factoryName || '',
+    typeLabel: row.typeLabel || '',
+  }
+  detailType.value = 'all'
+  detailSearch.value = ''
+}
+
+function openFactoryDetail(row) {
+  detailTarget.value = {
+    mode: 'factory',
+    id: row.id,
+    name: row.name,
+  }
+  detailType.value = 'all'
+  detailSearch.value = ''
+}
+
+function closeDetailModal() {
+  detailTarget.value = null
+}
+
+function formatDateVN(val) {
+  if (!val) return '—'
+  const str = String(val).slice(0, 10)
+  const parts = str.split('-')
+  if (parts.length !== 3) return str
+  return `${parts[2]}/${parts[1]}/${parts[0]}`
+}
+
+function formatGender(val) {
+  if (val === true) return 'Nam'
+  if (val === false) return 'Nữ'
+  return '—'
+}
+
+function formatCurrency(val) {
+  if (val === null || val === undefined || val === '') return '—'
+  return `${Number(val).toLocaleString('vi-VN')} đ`
+}
+
+function statusBadgeClass(bucket) {
+  if (bucket === 'working') return 'text-bg-success'
+  if (bucket === 'ready') return 'text-bg-primary'
+  if (bucket === 'paused') return 'text-bg-warning'
+  if (bucket === 'failed') return 'text-bg-danger'
+  return 'text-bg-secondary'
+}
+
+const selectedTimeRangeLabel = computed(() => {
+  if (filters.fromDate && filters.toDate) {
+    if (filters.fromDate === filters.toDate) return `Ngày ${formatDateVN(filters.fromDate)}`
+    return `${formatDateVN(filters.fromDate)} → ${formatDateVN(filters.toDate)}`
+  }
+  if (filters.fromDate) return `Từ ${formatDateVN(filters.fromDate)}`
+  if (filters.toDate) return `Đến ${formatDateVN(filters.toDate)}`
+  return 'Tất cả thời gian'
+})
+
+const detailAllRecords = computed(() => {
+  if (!detailTarget.value) return []
+  if (detailTarget.value.mode === 'project') {
+    return filteredRecords.value.filter((r) => r.projectKey === detailTarget.value.id)
+  }
+  if (detailTarget.value.mode === 'factory') {
+    return filteredRecords.value.filter((r) => {
+      const factoryName = projectFactoryMap.value.get(r.projectId) || projectFactoryMap.value.get(r.projectName) || 'Chưa gắn nhà máy'
+      return factoryName === detailTarget.value.id
+    })
+  }
+  return filteredRecords.value.filter((r) => r.ownerKey === detailTarget.value.id)
+})
+
+const detailRecords = computed(() => {
+  const q = detailSearch.value.trim().toLowerCase()
+  return detailAllRecords.value.filter((r) => {
+    if (detailType.value !== 'all' && r.type !== detailType.value) return false
+    if (!q) return true
+    const raw = r.raw || {}
+    return [
+      raw.maHoSo,
+      raw.hoTen,
+      raw.soCccd,
+      raw.soDienThoai,
+      raw.diaChiCccd,
+      raw.tenDuAn,
+      r.ownerName,
+      raw.trangThai,
+    ]
+      .filter(Boolean)
+      .some((v) => String(v).toLowerCase().includes(q))
+  })
+})
+
+const detailSummary = computed(() => summarize(detailAllRecords.value))
 </script>
 
 <template>
@@ -525,31 +679,6 @@ async function exportReportExcel() {
     </div>
 
     <template v-else>
-      <!-- Top 2-button view switcher: Theo HR | Theo dự án -->
-      <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
-        <div class="gt-profile-tabs" role="tablist">
-          <button
-            type="button"
-            class="gt-profile-tab"
-            :class="{ active: activeView === 'hr' }"
-            @click="activeView = 'hr'"
-          >
-            <i class="bi bi-person-workspace" />Theo HR
-          </button>
-          <button
-            type="button"
-            class="gt-profile-tab"
-            :class="{ active: activeView === 'project' }"
-            @click="activeView = 'project'"
-          >
-            <i class="bi bi-building" />Theo dự án
-          </button>
-        </div>
-        <span class="small text-muted">
-          Tổng <strong>{{ num(summary.total) }}</strong> hồ sơ
-        </span>
-      </div>
-
       <!-- KPI + Status Distribution -->
       <section class="gt-report-section">
         <!-- 6 KPI cards -->
@@ -590,6 +719,39 @@ async function exportReportExcel() {
         </div>
       </section>
 
+      <!-- View switcher right above tables: Theo HR | Theo dự án | Theo nhà máy -->
+      <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
+        <div class="gt-profile-tabs" role="tablist">
+          <button
+            type="button"
+            class="gt-profile-tab"
+            :class="{ active: activeView === 'hr' }"
+            @click="activeView = 'hr'"
+          >
+            <i class="bi bi-person-workspace" />Theo HR
+          </button>
+          <button
+            type="button"
+            class="gt-profile-tab"
+            :class="{ active: activeView === 'project' }"
+            @click="activeView = 'project'"
+          >
+            <i class="bi bi-building" />Theo dự án
+          </button>
+          <button
+            type="button"
+            class="gt-profile-tab"
+            :class="{ active: activeView === 'factory' }"
+            @click="activeView = 'factory'"
+          >
+            <i class="bi bi-buildings" />Theo nhà máy
+          </button>
+        </div>
+        <span class="small text-muted">
+          Tổng <strong>{{ num(summary.total) }}</strong> hồ sơ
+        </span>
+      </div>
+
       <!-- Table 1: Performance by Owner (HR) -->
       <section v-if="activeView === 'hr'" class="gt-card overflow-hidden">
         <div class="p-3 border-bottom d-flex flex-wrap align-items-center justify-content-between gap-2">
@@ -615,8 +777,19 @@ async function exportReportExcel() {
               </tr>
             </thead>
             <tbody>
-              <tr v-for="r in ownerRows" :key="r.id">
-                <td class="fw-semibold">{{ r.name }}</td>
+              <tr
+                v-for="r in ownerRows"
+                :key="r.id"
+                class="gt-clickable-row"
+                title="Bấm để xem danh sách lao động của người phụ trách này"
+                @click="openOwnerDetail(r)"
+              >
+                <td class="fw-semibold">
+                  <div class="d-flex align-items-center gap-2">
+                    <span>{{ r.name }}</span>
+                    <i class="bi bi-chevron-right small text-muted gt-row-arrow" />
+                  </div>
+                </td>
                 <td class="text-end">{{ num(r.candidate) }}</td>
                 <td class="text-end">{{ num(r.worker) }}</td>
                 <td class="text-end fw-bold">{{ num(r.total) }}</td>
@@ -696,9 +869,18 @@ async function exportReportExcel() {
               </tr>
             </thead>
             <tbody>
-              <tr v-for="r in projectRows" :key="r.id">
+              <tr
+                v-for="r in projectRows"
+                :key="r.id"
+                class="gt-clickable-row"
+                title="Bấm để xem danh sách lao động của dự án này"
+                @click="openProjectDetail(r)"
+              >
                 <td>
-                  <div class="fw-semibold">{{ r.name }}</div>
+                  <div class="d-flex align-items-center gap-2">
+                    <span class="fw-semibold">{{ r.name }}</span>
+                    <i class="bi bi-chevron-right small text-muted gt-row-arrow" />
+                  </div>
                   <div v-if="r.factoryName" class="small text-muted">
                     <i class="bi bi-buildings me-1 text-success" />{{ r.factoryName }}
                   </div>
@@ -735,6 +917,267 @@ async function exportReportExcel() {
           </table>
         </div>
       </section>
+
+      <!-- Table 3: Statistics by Factory -->
+      <section v-if="activeView === 'factory'" class="gt-card overflow-hidden">
+        <div class="p-3 border-bottom d-flex flex-wrap align-items-center justify-content-between gap-2">
+          <div class="gt-report-subtitle">
+            <i class="bi bi-buildings" />
+            <span>Thống kê theo Nhà máy</span>
+          </div>
+          <span class="small text-muted">{{ factoryRows.length }} nhà máy</span>
+        </div>
+
+        <div class="table-responsive">
+          <table class="table table-hover align-middle mb-0 gt-table">
+            <thead>
+              <tr>
+                <th>Nhà máy</th>
+                <th class="text-end">Ứng viên</th>
+                <th class="text-end">Công nhân</th>
+                <th class="text-end">Tổng hồ sơ</th>
+                <th class="text-end">Đang làm việc</th>
+                <th class="text-end">Sẵn sàng</th>
+                <th class="text-end">Tạm nghỉ</th>
+                <th class="text-end">PV trượt</th>
+                <th class="text-end">Đã nghỉ việc</th>
+                <th class="text-end">Tỷ lệ đang làm</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr
+                v-for="r in factoryRows"
+                :key="r.id"
+                class="gt-clickable-row"
+                title="Bấm để xem danh sách lao động của nhà máy này"
+                @click="openFactoryDetail(r)"
+              >
+                <td class="fw-semibold">
+                  <div class="d-flex align-items-center gap-2">
+                    <span>{{ r.name }}</span>
+                    <i class="bi bi-chevron-right small text-muted gt-row-arrow" />
+                  </div>
+                </td>
+                <td class="text-end">{{ num(r.candidate) }}</td>
+                <td class="text-end">{{ num(r.worker) }}</td>
+                <td class="text-end fw-bold">{{ num(r.total) }}</td>
+                <td class="text-end text-success fw-semibold">{{ num(r.working) }}</td>
+                <td class="text-end text-primary">{{ num(r.ready) }}</td>
+                <td class="text-end text-warning">{{ num(r.paused) }}</td>
+                <td class="text-end text-danger">{{ num(r.failed) }}</td>
+                <td class="text-end text-secondary">{{ num(r.resigned) }}</td>
+                <td class="text-end fw-semibold">{{ pctStr(r.working, r.total) }}</td>
+              </tr>
+              <tr v-if="!factoryRows.length">
+                <td colspan="10" class="text-center text-muted py-4">Chưa có dữ liệu nhà máy trong khoảng thời gian đã chọn.</td>
+              </tr>
+            </tbody>
+            <tfoot v-if="factoryRows.length">
+              <tr class="gt-total-row">
+                <td>Tổng cộng</td>
+                <td class="text-end">{{ num(factoryTotal.candidate) }}</td>
+                <td class="text-end">{{ num(factoryTotal.worker) }}</td>
+                <td class="text-end">{{ num(factoryTotal.total) }}</td>
+                <td class="text-end text-success">{{ num(factoryTotal.working) }}</td>
+                <td class="text-end text-primary">{{ num(factoryTotal.ready) }}</td>
+                <td class="text-end text-warning">{{ num(factoryTotal.paused) }}</td>
+                <td class="text-end text-danger">{{ num(factoryTotal.failed) }}</td>
+                <td class="text-end text-secondary">{{ num(factoryTotal.resigned) }}</td>
+                <td class="text-end">{{ pctStr(factoryTotal.working, factoryTotal.total) }}</td>
+              </tr>
+            </tfoot>
+          </table>
+        </div>
+      </section>
     </template>
+
+    <!-- Modal: Chi tiết lao động theo HR / Dự án & mốc thời gian đã chọn -->
+    <div
+      v-if="detailTarget"
+      class="modal fade show d-block gt-hr-modal-backdrop"
+      tabindex="-1"
+      role="dialog"
+      aria-modal="true"
+      @click.self="closeDetailModal"
+    >
+      <div class="modal-dialog modal-xl modal-dialog-scrollable gt-hr-modal-dialog">
+        <div class="modal-content border-0 shadow-lg">
+          <div class="modal-header border-bottom">
+            <div>
+              <h5 class="modal-title fw-bold d-flex align-items-center gap-2">
+                <i
+                  class="bi text-success"
+                  :class="detailTarget.mode === 'factory' ? 'bi-buildings' : detailTarget.mode === 'project' ? 'bi-building' : 'bi-person-badge'"
+                />
+                <span>Danh sách lao động — {{ detailTarget.name }}</span>
+              </h5>
+              <div class="small text-muted mt-1 d-flex flex-wrap align-items-center gap-2">
+                <span v-if="detailTarget.mode === 'project' && detailTarget.factoryName">
+                  <i class="bi bi-buildings me-1 text-success" />{{ detailTarget.factoryName }}
+                </span>
+                <span v-if="detailTarget.mode === 'project' && detailTarget.factoryName">·</span>
+                <span>
+                  <i class="bi bi-calendar3 me-1" />Mốc thời gian:
+                  <strong class="text-dark">{{ selectedTimeRangeLabel }}</strong>
+                </span>
+                <span>·</span>
+                <span>
+                  Tổng <strong class="text-dark">{{ num(detailSummary.total) }}</strong> hồ sơ
+                  <template v-if="detailTarget.mode === 'owner' || detailTarget.mode === 'factory'">
+                    ({{ num(detailSummary.candidate) }} Ứng viên · {{ num(detailSummary.worker) }} Công nhân)
+                  </template>
+                  <template v-else-if="detailTarget.typeLabel">
+                    ({{ detailTarget.typeLabel }})
+                  </template>
+                </span>
+              </div>
+            </div>
+            <button type="button" class="btn-close" aria-label="Đóng" @click="closeDetailModal" />
+          </div>
+
+          <div class="modal-body p-3">
+            <!-- Toolbar lọc nhanh trong modal -->
+            <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+              <ul v-if="detailTarget.mode === 'owner' || detailTarget.mode === 'factory'" class="nav nav-pills gt-subtabs">
+                <li class="nav-item">
+                  <button
+                    type="button"
+                    class="nav-link"
+                    :class="{ active: detailType === 'all' }"
+                    @click="detailType = 'all'"
+                  >
+                    Tất cả ({{ num(detailSummary.total) }})
+                  </button>
+                </li>
+                <li class="nav-item">
+                  <button
+                    type="button"
+                    class="nav-link"
+                    :class="{ active: detailType === 'candidate' }"
+                    @click="detailType = 'candidate'"
+                  >
+                    Ứng viên ({{ num(detailSummary.candidate) }})
+                  </button>
+                </li>
+                <li class="nav-item">
+                  <button
+                    type="button"
+                    class="nav-link"
+                    :class="{ active: detailType === 'worker' }"
+                    @click="detailType = 'worker'"
+                  >
+                    Công nhân ({{ num(detailSummary.worker) }})
+                  </button>
+                </li>
+              </ul>
+              <div v-else class="small text-muted">
+                Danh sách hồ sơ thuộc dự án trong khoảng thời gian đã chọn
+              </div>
+
+              <div class="input-group input-group-sm" style="max-width: 280px">
+                <span class="input-group-text bg-white"><i class="bi bi-search text-muted" /></span>
+                <input
+                  v-model="detailSearch"
+                  type="text"
+                  class="form-control"
+                  placeholder="Tìm tên, mã hồ sơ, SĐT, CCCD..."
+                />
+              </div>
+            </div>
+
+            <div class="table-responsive">
+              <table class="table table-hover align-middle mb-0 gt-table gt-hr-detail-table">
+                <thead>
+                  <tr>
+                    <th class="text-center">#</th>
+                    <th>Mã hồ sơ</th>
+                    <th>Phân loại</th>
+                    <th>Họ và tên</th>
+                    <th>Giới tính</th>
+                    <th>Ngày sinh</th>
+                    <th>Số CCCD</th>
+                    <th>Số điện thoại</th>
+                    <th>Học vấn</th>
+                    <th>Địa chỉ CCCD</th>
+                    <th class="text-center">KTX</th>
+                    <th>{{ detailTarget.mode === 'project' ? 'Người phụ trách' : 'Dự án' }}</th>
+                    <th>Thông tin thêm</th>
+                    <th>Trạng thái</th>
+                    <th>Ngày tạo</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr v-for="(rec, idx) in detailRecords" :key="`${rec.type}-${rec.raw.maHoSo || idx}`">
+                    <td class="text-center text-muted small">{{ idx + 1 }}</td>
+                    <td class="fw-semibold text-nowrap">{{ rec.raw.maHoSo || '—' }}</td>
+                    <td class="text-nowrap">
+                      <span class="badge" :class="rec.type === 'candidate' ? 'text-bg-primary' : 'text-bg-success'">
+                        {{ rec.type === 'candidate' ? 'Ứng viên' : 'Công nhân' }}
+                      </span>
+                    </td>
+                    <td class="fw-semibold text-nowrap">{{ rec.raw.hoTen || '—' }}</td>
+                    <td class="text-nowrap">{{ formatGender(rec.raw.gioiTinh) }}</td>
+                    <td class="text-nowrap">{{ formatDateVN(rec.raw.ngaySinh) }}</td>
+                    <td class="text-nowrap">{{ rec.raw.soCccd || '—' }}</td>
+                    <td class="text-nowrap">{{ rec.raw.soDienThoai || '—' }}</td>
+                    <td class="text-nowrap">{{ rec.raw.hocVan || '—' }}</td>
+                    <td style="min-width: 180px">{{ rec.raw.diaChiCccd || '—' }}</td>
+                    <td class="text-center text-nowrap">
+                      <span v-if="rec.raw.ktx === true" class="badge text-bg-light border text-success">Có</span>
+                      <span v-else-if="rec.raw.ktx === false" class="badge text-bg-light border text-muted">Không</span>
+                      <span v-else>—</span>
+                    </td>
+                    <td style="min-width: 150px">
+                      <template v-if="detailTarget.mode === 'project'">
+                        {{ rec.ownerName }}
+                      </template>
+                      <template v-else>
+                        {{ rec.raw.tenDuAn || rec.raw.maDuAn || 'Chưa gắn dự án' }}
+                      </template>
+                    </td>
+                    <td class="small" style="min-width: 170px">
+                      <template v-if="rec.type === 'candidate'">
+                        <div v-if="rec.raw.ngoaiNguTrinhDo">
+                          <span class="text-muted">Ngoại ngữ:</span> {{ rec.raw.ngoaiNguTrinhDo }}
+                        </div>
+                        <div v-if="rec.raw.chungChiChuyenMon">
+                          <span class="text-muted">Chứng chỉ:</span> {{ rec.raw.chungChiChuyenMon }}
+                        </div>
+                        <div v-if="rec.raw.mucLuongMongMuon">
+                          <span class="text-muted">Lương:</span> {{ formatCurrency(rec.raw.mucLuongMongMuon) }}
+                        </div>
+                        <span
+                          v-if="!rec.raw.ngoaiNguTrinhDo && !rec.raw.chungChiChuyenMon && !rec.raw.mucLuongMongMuon"
+                          class="text-muted"
+                        >—</span>
+                      </template>
+                      <span v-else class="text-muted">—</span>
+                    </td>
+                    <td class="text-nowrap">
+                      <span class="badge" :class="statusBadgeClass(rec.statusBucket)">
+                        {{ rec.raw.trangThai || '—' }}
+                      </span>
+                    </td>
+                    <td class="text-nowrap">{{ formatDateVN(rec.raw.ngayTao) }}</td>
+                  </tr>
+                  <tr v-if="!detailRecords.length">
+                    <td colspan="15" class="text-center text-muted py-4">
+                      Không có hồ sơ lao động nào phù hợp.
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="modal-footer border-top py-2">
+            <span class="small text-muted me-auto">
+              Hiển thị <strong>{{ num(detailRecords.length) }}</strong> / {{ num(detailAllRecords.length) }} hồ sơ
+            </span>
+            <button type="button" class="btn btn-secondary btn-sm" @click="closeDetailModal">Đóng</button>
+          </div>
+        </div>
+      </div>
+    </div>
   </div>
 </template>

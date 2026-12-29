@@ -83,3 +83,35 @@
 }
 
 .gt-stat-icon.tone-indigo { background: #e0e7ff; color: #4338ca; }
+
+/* Clickable HR / Project rows */
+.gt-clickable-row {
+  cursor: pointer;
+  transition: background-color 0.12s ease;
+}
+.gt-clickable-row:hover {
+  background-color: var(--gt-brand-50, #f0fdf4) !important;
+}
+.gt-clickable-row .gt-row-arrow {
+  opacity: 0.4;
+  transition: transform 0.15s ease, opacity 0.15s ease;
+}
+.gt-clickable-row:hover .gt-row-arrow {
+  opacity: 1;
+  transform: translateX(3px);
+  color: var(--gt-brand-600) !important;
+}
+
+/* Detail modal */
+.gt-hr-modal-backdrop {
+  background-color: rgba(15, 23, 42, 0.5);
+  z-index: 1055;
+}
+.gt-hr-modal-dialog {
+  max-width: min(96vw, 1360px);
+}
+.gt-hr-detail-table th,
+.gt-hr-detail-table td {
+  font-size: 0.83rem;
+  vertical-align: middle;
+}
