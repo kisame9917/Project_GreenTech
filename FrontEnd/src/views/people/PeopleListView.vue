@@ -436,8 +436,8 @@ const columns = computed(() => {
     { key: 'language', label: 'Ngoại ngữ' },
     { key: 'appliedPosition', label: 'Chứng chỉ - SĐT' },
     { key: 'applicationDate', label: 'Ngày tạo', sortable: true },
-    { key: 'status', label: 'Trạng thái' },
-    { key: 'owner', label: 'Người phụ trách' },
+    { key: 'status', label: 'Trạng thái', sortable: true },
+    // { key: 'owner', label: 'Người phụ trách' },
   ]
 })
 </script>
@@ -610,7 +610,7 @@ const columns = computed(() => {
                   {{ getStatusInfo(r.status).label }}
                 </span>
               </td>
-              <td v-if="!isWorker" class="nw">{{ r.owner }}</td>
+              <!-- <td v-if="!isWorker" class="nw">{{ r.owner }}</td> -->
               <!--
               <td class="text-nowrap gt-col-actions" @click.stop>
                 <button v-if="canEditOwned(r.ownerId)" type="button" class="gt-row-btn" title="Sửa" @click="openEditPerson(r)"><i class="bi bi-pencil-square" /></button>

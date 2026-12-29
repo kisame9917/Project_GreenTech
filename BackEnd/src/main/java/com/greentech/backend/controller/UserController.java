@@ -4,6 +4,7 @@ import com.greentech.backend.dto.LoginResponse;
 import com.greentech.backend.entity.User;
 import com.greentech.backend.security.AuthUserPrincipal;
 import com.greentech.backend.security.CurrentUserHelper;
+import com.greentech.backend.service.ThongBaoService;
 import com.greentech.backend.service.UserService;
 import jakarta.persistence.EntityNotFoundException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -28,11 +29,13 @@ public class UserController {
 
     private final UserService userService;
     private final CurrentUserHelper currentUserHelper;
+    private final ThongBaoService thongBaoService;
     private final BCryptPasswordEncoder passwordEncoder = new BCryptPasswordEncoder();
 
-    public UserController(UserService userService, CurrentUserHelper currentUserHelper) {
+    public UserController(UserService userService, CurrentUserHelper currentUserHelper, ThongBaoService thongBaoService) {
         this.userService = userService;
         this.currentUserHelper = currentUserHelper;
+        this.thongBaoService = thongBaoService;
     }
 
     @GetMapping
@@ -123,6 +126,7 @@ public class UserController {
     @PutMapping("/{id}")
     public LoginResponse updateUser(@PathVariable("id") String maNhanVien, @RequestBody User payload) {
         currentUserHelper.requireAdmin();
+        AuthUserPrincipal actor = currentUserHelper.requireCurrentUser();
         User existing = userService.getById(maNhanVien);
         if ("ADMIN".equalsIgnoreCase(existing.getMaVaiTro())) {
             throw new AccessDeniedException("Không ai được phép chỉnh sửa tài khoản ADMIN");
@@ -130,8 +134,20 @@ public class UserController {
         if ("ADMIN".equalsIgnoreCase(payload.getMaVaiTro())) {
             throw new IllegalArgumentException("Không được phép cấp quyền ADMIN cho tài khoản khác");
         }
+        String oldRole = existing.getMaVaiTro();
         encodePasswordIfPresent(payload);
-        return LoginResponse.fromUser(userService.update(maNhanVien, payload));
+        User saved = userService.update(maNhanVien, payload);
+        if (saved.getMaVaiTro() != null && !saved.getMaVaiTro().equalsIgnoreCase(oldRole)) {
+            thongBaoService.notifyUser(
+                    saved.getMaNhanVien(),
+                    actor.maNhanVien(),
+                    "SYSTEM",
+                    "Vai trò tài khoản đã được cập nhật",
+                    actor.hoTen() + " đã thay đổi vai trò của bạn sang " + saved.getMaVaiTro() + ".",
+                    "/dashboard"
+            );
+        }
+        return LoginResponse.fromUser(saved);
     }
 
     @DeleteMapping("/{id}")

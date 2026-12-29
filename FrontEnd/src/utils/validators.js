@@ -4,11 +4,11 @@ export function sanitizeDigits(value, maxLength) {
 }
 
 export function sanitizeName(value) {
-  return String(value || '').replace(/[^\p{L}\s]/gu, '')
+  return String(value || '').normalize('NFC').replace(/[^\p{L}\s]/gu, '')
 }
 
 export function isValidName(value) {
-  const s = String(value || '').trim()
+  const s = String(value || '').normalize('NFC').trim()
   return s.length > 0 && /^[\p{L}\s]+$/u.test(s)
 }
 

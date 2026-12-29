@@ -15,6 +15,91 @@ const menuRef = ref(null)
 const openMenu = ref(null) // 'notif' | 'user' | null
 const showProfileModal = ref(false)
 
+const notifications = ref([])
+const unreadCount = ref(0)
+const notifLoading = ref(false)
+
+async function loadNotifications(silent = false) {
+  if (!authUser.value?.maNhanVien) return
+  if (!silent) notifLoading.value = true
+  try {
+    const res = await fetch('/api/thong-bao?limit=15', { credentials: 'include' })
+    if (res.status === 401) return
+    if (!res.ok) return
+    const data = await res.json()
+    unreadCount.value = Number(data.unreadCount || 0)
+    notifications.value = Array.isArray(data.items) ? data.items : []
+  } catch {
+    // ignore background polling error
+  } finally {
+    if (!silent) notifLoading.value = false
+  }
+}
+
+async function handleNotifClick(item) {
+  openMenu.value = null
+  if (!item.daDoc) {
+    item.daDoc = true
+    unreadCount.value = Math.max(0, unreadCount.value - 1)
+    fetch(`/api/thong-bao/${encodeURIComponent(item.id)}/read`, {
+      method: 'PATCH',
+      credentials: 'include',
+    }).catch(() => {})
+  }
+  if (item.duongDan) {
+    router.push(item.duongDan)
+  }
+}
+
+async function handleMarkAllRead() {
+  if (!unreadCount.value) return
+  notifications.value.forEach((n) => { n.daDoc = true })
+  unreadCount.value = 0
+  try {
+    await fetch('/api/thong-bao/read-all', {
+      method: 'PATCH',
+      credentials: 'include',
+    })
+  } catch {
+    loadNotifications(true)
+  }
+}
+
+function notifIcon(loai) {
+  switch (loai) {
+    case 'ASSIGN': return 'bi-person-check-fill'
+    case 'CREATE': return 'bi-person-plus-fill'
+    case 'STATUS': return 'bi-arrow-repeat'
+    case 'PROJECT': return 'bi-briefcase-fill'
+    default: return 'bi-bell-fill'
+  }
+}
+
+function notifTone(loai) {
+  switch (loai) {
+    case 'ASSIGN': return 'tone-assign'
+    case 'CREATE': return 'tone-create'
+    case 'STATUS': return 'tone-status'
+    case 'PROJECT': return 'tone-project'
+    default: return 'tone-system'
+  }
+}
+
+function formatRelativeTime(iso) {
+  if (!iso) return ''
+  const date = new Date(iso)
+  if (Number.isNaN(date.getTime())) return ''
+  const diffSec = Math.floor((Date.now() - date.getTime()) / 1000)
+  if (diffSec < 60) return 'Vừa xong'
+  const diffMin = Math.floor(diffSec / 60)
+  if (diffMin < 60) return `${diffMin} phút trước`
+  const diffHour = Math.floor(diffMin / 60)
+  if (diffHour < 24) return `${diffHour} giờ trước`
+  const diffDay = Math.floor(diffHour / 24)
+  if (diffDay < 7) return `${diffDay} ngày trước`
+  return `${pad(date.getDate())}/${pad(date.getMonth() + 1)}/${date.getFullYear()}`
+}
+
 const WEEKDAYS_VI = ['Chủ Nhật', 'Thứ Hai', 'Thứ Ba', 'Thứ Tư', 'Thứ Năm', 'Thứ Sáu', 'Thứ Bảy']
 
 const now = ref(new Date())
@@ -54,6 +139,7 @@ async function handleLogout() {
 }
 
 let timerId = null
+let notifTimerId = null
 function handleOutsideClick(event) {
   if (menuRef.value && !menuRef.value.contains(event.target)) openMenu.value = null
 }
@@ -66,17 +152,24 @@ function onKeydown(e) {
 
 onMounted(() => {
   timerId = setInterval(() => { now.value = new Date() }, 15_000)
+  loadNotifications(true)
+  notifTimerId = setInterval(() => { loadNotifications(true) }, 45_000)
   document.addEventListener('mousedown', handleOutsideClick)
   document.addEventListener('keydown', onKeydown)
 })
 onBeforeUnmount(() => {
   clearInterval(timerId)
+  clearInterval(notifTimerId)
   document.removeEventListener('mousedown', handleOutsideClick)
   document.removeEventListener('keydown', onKeydown)
 })
 
 function toggle(name) {
-  openMenu.value = openMenu.value === name ? null : name
+  const opening = openMenu.value !== name
+  openMenu.value = opening ? name : null
+  if (opening && name === 'notif') {
+    loadNotifications(false)
+  }
 }
 function openProfile() {
   openMenu.value = null
@@ -130,18 +223,53 @@ const pageTitle = computed(() => route.matched.at(-1)?.props?.default?.title ?? 
           @click="toggle('notif')"
         >
           <i class="bi bi-bell" />
-          <span class="gt-notif-dot" />
+          <span v-if="unreadCount > 0" class="gt-notif-badge">{{ unreadCount > 9 ? '9+' : unreadCount }}</span>
         </button>
 
         <Transition name="gt-pop">
           <div v-if="openMenu === 'notif'" class="gt-menu gt-menu-notif" role="menu">
-            <div class="gt-menu-header d-flex justify-content-between align-items-center">
-              <span class="fw-semibold">Thông báo</span>
-              <span class="badge rounded-pill gt-badge-soft">0 mới</span>
+            <div class="gt-menu-header d-flex justify-content-between align-items-center gap-2">
+              <div class="d-flex align-items-center gap-2">
+                <span class="fw-semibold">Thông báo</span>
+                <span class="badge rounded-pill gt-badge-soft">{{ unreadCount }} mới</span>
+              </div>
+              <button
+                v-if="unreadCount > 0"
+                type="button"
+                class="btn btn-link btn-sm p-0 text-decoration-none gt-notif-readall"
+                @click="handleMarkAllRead"
+              >
+                Đọc tất cả
+              </button>
             </div>
-            <div class="gt-menu-empty">
+
+            <div v-if="notifLoading && !notifications.length" class="gt-menu-empty">
+              <span class="spinner-border spinner-border-sm text-success me-1" />Đang tải thông báo...
+            </div>
+            <div v-else-if="!notifications.length" class="gt-menu-empty">
               <i class="bi bi-bell-slash" />
               <div>Chưa có thông báo mới.</div>
+            </div>
+            <div v-else class="gt-notif-list">
+              <button
+                v-for="item in notifications"
+                :key="item.id"
+                type="button"
+                class="gt-notif-item"
+                :class="{ unread: !item.daDoc }"
+                role="menuitem"
+                @click="handleNotifClick(item)"
+              >
+                <span class="gt-notif-icon" :class="notifTone(item.loai)">
+                  <i class="bi" :class="notifIcon(item.loai)" />
+                </span>
+                <span class="gt-notif-content">
+                  <span class="gt-notif-title">{{ item.tieuDe }}</span>
+                  <span class="gt-notif-desc">{{ item.noiDung }}</span>
+                  <span class="gt-notif-time">{{ formatRelativeTime(item.ngayTao) }}</span>
+                </span>
+                <span v-if="!item.daDoc" class="gt-notif-unread-dot" />
+              </button>
             </div>
           </div>
         </Transition>

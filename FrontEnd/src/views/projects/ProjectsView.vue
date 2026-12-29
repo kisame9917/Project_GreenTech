@@ -202,6 +202,50 @@ async function handleToggleStatus(row) {
   }
 }
 
+async function handleToggleHinhThuc(row) {
+  if (!isAdminOrLeader() || props.projectType !== 'worker') return
+  const endpoint = getEndpoint()
+  if (!endpoint) return
+
+  const nextOfficial = row.hinhThuc === false
+  const nextLabel = nextOfficial ? 'Chính thức' : 'Thời vụ'
+  const ok = await confirmDialog({
+    title: 'Xác nhận đổi hình thức dự án',
+    message: `Bạn có chắc muốn chuyển hình thức dự án "${row.name}" (#${row.code}) sang "${nextLabel}"?`,
+    confirmText: 'Xác nhận',
+    variant: 'warning',
+  })
+  if (!ok) return
+
+  const savingKey = `hinhThuc:${row.id}`
+  setSaving(savingKey, true)
+  actionError.value = ''
+  try {
+    const res = await fetch(`${endpoint}/${encodeURIComponent(row.id)}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'include',
+      body: JSON.stringify({ hinhThuc: nextOfficial }),
+    })
+    if (res.status === 401) {
+      clearAuthUser()
+      router.replace('/login')
+      return
+    }
+    const data = await res.json().catch(() => ({}))
+    if (!res.ok) throw new Error(data.message || `HTTP ${res.status}`)
+
+    const idx = fetchedItems.value.findIndex((item) => item.id === row.id)
+    if (idx >= 0) {
+      fetchedItems.value[idx] = mapProject(data)
+    }
+  } catch (err) {
+    actionError.value = err.message || 'Cập nhật hình thức dự án thất bại'
+  } finally {
+    setSaving(savingKey, false)
+  }
+}
+
 watch(() => props.projectType, () => {
   loadData()
 }, { immediate: true })
@@ -233,7 +277,7 @@ const filtered = computed(() => {
   const f = applied.value
   const q = norm(f.search)
   return allItems.value.filter((p) => {
-    if (q && ![p.name, p.client, p.area].some((v) => norm(v).includes(q))) return false
+    if (q && ![p.name, p.client].some((v) => norm(v).includes(q))) return false
     if (f.area && !norm(p.area).includes(norm(f.area))) return false
     if (f.status && p.status !== f.status) return false
     if (props.projectType === 'worker' && f.hinhThuc) {
@@ -267,7 +311,7 @@ const fmtDate = (iso) => (iso ? iso.split('-').reverse().join('/') : '—')
 
 const columns = computed(() => {
   const base = [
-    { key: 'classification', label: 'Mã dự án', nowrap: true },
+    { key: 'classification', label: 'Mã dự án', sortable: true, nowrap: true },
     { key: 'name', label: 'Dự án', sortable: true, nowrap: true },
   ]
   if (props.projectType === 'worker') {
@@ -277,7 +321,7 @@ const columns = computed(() => {
     { key: 'area', label: 'Khu vực', nowrap: true },
     { key: 'industry', label: 'Ngành nghề', nowrap: true },
     { key: 'pl', label: 'Đầu mối liên hệ' },
-    { key: 'status', label: 'Trạng thái' },
+    { key: 'status', label: 'Trạng thái', sortable: true },
   )
   return base
 })
@@ -300,12 +344,12 @@ const columns = computed(() => {
         <label class="form-label">Tìm kiếm</label>
         <div class="input-group">
           <span class="input-group-text"><i class="bi bi-search" /></span>
-          <input v-model="draft.search" class="form-control" placeholder="Dự án / công ty / địa điểm" />
+          <input v-model="draft.search" class="form-control" placeholder="Dự án / công ty" />
         </div>
       </div>
       <div class="col-12 col-md-6" :class="projectType === 'worker' ? 'col-xl-3' : 'col-xl-3'">
         <label class="form-label">Khu vực</label>
-        <input v-model="draft.area" class="form-control" />
+        <input v-model="draft.area" class="form-control" placeholder="Khu vực" />
       </div>
       <div v-if="projectType === 'worker'" class="col-12 col-md-6 col-xl-2">
         <label class="form-label">Hình thức</label>
@@ -353,7 +397,20 @@ const columns = computed(() => {
         <div class="small text-muted fw-normal">{{ row.client }}</div>
       </template>
       <template #cell-hinhThuc="{ row }">
+        <button
+          v-if="isAdminOrLeader()"
+          type="button"
+          class="badge gt-status gt-status-toggle-btn"
+          :class="row.hinhThuc === false ? 'gt-status-warning' : 'gt-status-info'"
+          :disabled="savingIds.has(`hinhThuc:${row.id}`)"
+          title="Bấm để chuyển hình thức"
+          @click.stop="handleToggleHinhThuc(row)"
+        >
+          <span v-if="savingIds.has(`hinhThuc:${row.id}`)" class="spinner-border spinner-border-sm me-1" />
+          {{ row.hinhThuc === false ? 'Thời vụ' : 'Chính thức' }}
+        </button>
         <span
+          v-else
           class="badge gt-status"
           :class="row.hinhThuc === false ? 'gt-status-warning' : 'gt-status-info'"
         >

@@ -259,13 +259,13 @@ async function handleSubmit() {
             <div class="col-12 col-md-6">
               <label class="form-label small fw-semibold">Họ và tên <span class="text-danger">*</span></label>
               <input
-                :value="form.hoTen"
+                v-model="form.hoTen"
                 type="text"
                 class="form-control form-control-sm"
                 :class="{ 'is-invalid': Boolean(fieldErrors.hoTen) }"
                 placeholder="Nguyễn Văn A"
-                @input="(e) => { const v = sanitizeName(e.target.value); form.hoTen = v; e.target.value = v; validateField('hoTen') }"
-                @blur="validateField('hoTen')"
+                @input="validateField('hoTen')"
+                @blur="form.hoTen = sanitizeName(form.hoTen); validateField('hoTen')"
               />
               <span v-if="fieldErrors.hoTen" class="gt-field-error">{{ fieldErrors.hoTen }}</span>
             </div>

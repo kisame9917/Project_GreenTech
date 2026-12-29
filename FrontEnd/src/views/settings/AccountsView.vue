@@ -211,7 +211,7 @@ const columns = [
   { key: 'username', label: 'Tên đăng nhập', sortable: true, nowrap: true },
   { key: 'phone', label: 'Số điện thoại', nowrap: true },
   { key: 'role', label: 'Vai trò', sortable: true, nowrap: true },
-  { key: 'status', label: 'Trạng thái', nowrap: true },
+  { key: 'status', label: 'Trạng thái', sortable: true, nowrap: true },
 ]
 </script>
 

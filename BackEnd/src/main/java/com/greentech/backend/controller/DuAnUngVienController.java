@@ -2,8 +2,10 @@ package com.greentech.backend.controller;
 
 import com.greentech.backend.dto.DuAnUngVienResponse;
 import com.greentech.backend.entity.DuAnUngVien;
+import com.greentech.backend.security.AuthUserPrincipal;
 import com.greentech.backend.security.CurrentUserHelper;
 import com.greentech.backend.service.DuAnUngVienService;
+import com.greentech.backend.service.ThongBaoService;
 import jakarta.persistence.EntityNotFoundException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -29,6 +31,7 @@ public class DuAnUngVienController {
 
     private final DuAnUngVienService duAnUngVienService;
     private final CurrentUserHelper currentUserHelper;
+    private final ThongBaoService thongBaoService;
 
     @GetMapping
     public ResponseEntity<List<DuAnUngVienResponse>> getAll(
@@ -54,7 +57,16 @@ public class DuAnUngVienController {
     @PostMapping
     public ResponseEntity<DuAnUngVienResponse> create(@RequestBody DuAnUngVien request) {
         currentUserHelper.requireAdminOrLeader();
+        AuthUserPrincipal actor = currentUserHelper.requireCurrentUser();
         DuAnUngVien created = duAnUngVienService.create(request);
+        thongBaoService.notifyByRoles(
+                List.of("ADMIN", "LEADER", "HR"),
+                actor.maNhanVien(),
+                "PROJECT",
+                "Dự án ứng viên mới",
+                actor.hoTen() + " vừa tạo dự án ứng viên \"" + created.getTenDuAn() + "\" (#" + created.getMaDuAn() + ").",
+                "/candidate-projects"
+        );
         return ResponseEntity.status(HttpStatus.CREATED).body(DuAnUngVienResponse.fromEntity(created));
     }
 
@@ -64,7 +76,20 @@ public class DuAnUngVienController {
             @RequestBody DuAnUngVien request
     ) {
         currentUserHelper.requireAdminOrLeader();
+        AuthUserPrincipal actor = currentUserHelper.requireCurrentUser();
+        Boolean oldStatus = duAnUngVienService.getById(maDuAn).getTrangThai();
         DuAnUngVien updated = duAnUngVienService.update(maDuAn, request);
+        if (updated.getTrangThai() != null && !updated.getTrangThai().equals(oldStatus)) {
+            String statusLabel = Boolean.TRUE.equals(updated.getTrangThai()) ? "Đang chạy" : "Đã đóng";
+            thongBaoService.notifyByRoles(
+                    List.of("ADMIN", "LEADER", "HR"),
+                    actor.maNhanVien(),
+                    "PROJECT",
+                    "Trạng thái dự án ứng viên thay đổi",
+                    actor.hoTen() + " đã chuyển dự án \"" + updated.getTenDuAn() + "\" (#" + updated.getMaDuAn() + ") sang \"" + statusLabel + "\".",
+                    "/candidate-projects"
+            );
+        }
         return ResponseEntity.ok(DuAnUngVienResponse.fromEntity(updated));
     }
 

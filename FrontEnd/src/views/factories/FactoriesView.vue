@@ -184,7 +184,7 @@ const filtered = computed(() => {
   const f = applied.value
   const q = norm(f.search)
   return allItems.value.filter((c) => {
-    if (q && ![c.companyName, c.shortName, c.area, c.industry].some((v) => norm(v).includes(q))) return false
+    if (q && ![c.companyName, c.shortName, c.industry].some((v) => norm(v).includes(q))) return false
     if (f.area && !norm(c.area).includes(norm(f.area))) return false
     if (f.status && c.status !== f.status) return false
     return true
@@ -201,7 +201,7 @@ const columns = [
   { key: 'industry', label: 'Ngành', nowrap: true },
   { key: 'area', label: 'Khu vực', nowrap: true },
   { key: 'contactName', label: 'Liên hệ', nowrap: true },
-  { key: 'status', label: 'Trạng thái' },
+  { key: 'status', label: 'Trạng thái', sortable: true },
 ]
 </script>
 
@@ -222,12 +222,12 @@ const columns = [
         <label class="form-label">Tìm kiếm</label>
         <div class="input-group">
           <span class="input-group-text"><i class="bi bi-search" /></span>
-          <input v-model="draft.search" class="form-control" placeholder="Tên nhà máy / khu vực / ngành" />
+          <input v-model="draft.search" class="form-control" placeholder="Tên nhà máy / ngành" />
         </div>
       </div>
       <div class="col-12 col-md-6 col-xl-3">
         <label class="form-label">Khu vực</label>
-        <input v-model="draft.area" class="form-control" />
+        <input v-model="draft.area" class="form-control" placeholder="Khu vực" />
       </div>
       <div class="col-12 col-md-6 col-xl-3">
         <label class="form-label">Trạng thái</label>

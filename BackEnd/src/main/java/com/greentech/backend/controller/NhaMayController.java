@@ -1,8 +1,10 @@
 package com.greentech.backend.controller;
 
 import com.greentech.backend.entity.NhaMay;
+import com.greentech.backend.security.AuthUserPrincipal;
 import com.greentech.backend.security.CurrentUserHelper;
 import com.greentech.backend.service.NhaMayService;
+import com.greentech.backend.service.ThongBaoService;
 import jakarta.persistence.EntityNotFoundException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -17,10 +19,12 @@ public class NhaMayController {
 
     private final NhaMayService nhaMayService;
     private final CurrentUserHelper currentUserHelper;
+    private final ThongBaoService thongBaoService;
 
-    public NhaMayController(NhaMayService nhaMayService, CurrentUserHelper currentUserHelper) {
+    public NhaMayController(NhaMayService nhaMayService, CurrentUserHelper currentUserHelper, ThongBaoService thongBaoService) {
         this.nhaMayService = nhaMayService;
         this.currentUserHelper = currentUserHelper;
+        this.thongBaoService = thongBaoService;
     }
 
     @GetMapping
@@ -40,13 +44,37 @@ public class NhaMayController {
     @ResponseStatus(HttpStatus.CREATED)
     public NhaMay createFactory(@RequestBody NhaMay payload) {
         currentUserHelper.requireAdminOrLeader();
-        return nhaMayService.create(payload);
+        AuthUserPrincipal actor = currentUserHelper.requireCurrentUser();
+        NhaMay created = nhaMayService.create(payload);
+        thongBaoService.notifyByRoles(
+                List.of("ADMIN", "LEADER"),
+                actor.maNhanVien(),
+                "SYSTEM",
+                "Nhà máy đối tác mới",
+                actor.hoTen() + " vừa thêm nhà máy \"" + created.getTenNhaMay() + "\" (#" + created.getMaNhaMay() + ").",
+                "/factories"
+        );
+        return created;
     }
 
     @PutMapping("/{id}")
     public NhaMay updateFactory(@PathVariable("id") String maNhaMay, @RequestBody NhaMay payload) {
         currentUserHelper.requireAdminOrLeader();
-        return nhaMayService.update(maNhaMay, payload);
+        AuthUserPrincipal actor = currentUserHelper.requireCurrentUser();
+        Boolean oldStatus = nhaMayService.getById(maNhaMay).getTrangThaiHopTac();
+        NhaMay updated = nhaMayService.update(maNhaMay, payload);
+        if (updated.getTrangThaiHopTac() != null && !updated.getTrangThaiHopTac().equals(oldStatus)) {
+            String label = Boolean.TRUE.equals(updated.getTrangThaiHopTac()) ? "Hoạt động" : "Ngừng hợp tác";
+            thongBaoService.notifyByRoles(
+                    List.of("ADMIN", "LEADER"),
+                    actor.maNhanVien(),
+                    "SYSTEM",
+                    "Trạng thái hợp tác nhà máy thay đổi",
+                    actor.hoTen() + " đã chuyển nhà máy \"" + updated.getTenNhaMay() + "\" sang \"" + label + "\".",
+                    "/factories"
+            );
+        }
+        return updated;
     }
 
     @DeleteMapping("/{id}")

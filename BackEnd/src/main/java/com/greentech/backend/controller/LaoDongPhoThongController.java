@@ -6,6 +6,7 @@ import com.greentech.backend.entity.User;
 import com.greentech.backend.security.AuthUserPrincipal;
 import com.greentech.backend.security.CurrentUserHelper;
 import com.greentech.backend.service.LaoDongPhoThongService;
+import com.greentech.backend.service.ThongBaoService;
 import jakarta.persistence.EntityNotFoundException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -32,6 +33,7 @@ public class LaoDongPhoThongController {
 
     private final LaoDongPhoThongService laoDongPhoThongService;
     private final CurrentUserHelper currentUserHelper;
+    private final ThongBaoService thongBaoService;
 
     @GetMapping
     public ResponseEntity<List<LaoDongPhoThongResponse>> getAll(
@@ -71,8 +73,31 @@ public class LaoDongPhoThongController {
 
     @PostMapping
     public ResponseEntity<LaoDongPhoThongResponse> create(@RequestBody LaoDongPhoThong request) {
+        AuthUserPrincipal actor = currentUserHelper.requireCurrentUser();
         request.setNhanVien(currentUserHelper.resolveOwnerForCreate(request.getNhanVien()));
         LaoDongPhoThong created = laoDongPhoThongService.create(request);
+
+        String ownerId = created.getNhanVien() != null ? created.getNhanVien().getMaNhanVien() : null;
+        if (actor.isHr()) {
+            thongBaoService.notifyByRoles(
+                    List.of("ADMIN", "LEADER"),
+                    actor.maNhanVien(),
+                    "CREATE",
+                    "Công nhân mới được đăng ký",
+                    actor.hoTen() + " vừa thêm công nhân " + created.getHoTen() + " (#" + created.getMaHoSo() + ").",
+                    "/workers"
+            );
+        } else if (ownerId != null && !ownerId.equals(actor.maNhanVien())) {
+            thongBaoService.notifyUser(
+                    ownerId,
+                    actor.maNhanVien(),
+                    "ASSIGN",
+                    "Bạn được gán công nhân mới",
+                    actor.hoTen() + " đã gán công nhân " + created.getHoTen() + " (#" + created.getMaHoSo() + ") cho bạn phụ trách.",
+                    "/workers"
+            );
+        }
+
         return ResponseEntity.status(HttpStatus.CREATED).body(LaoDongPhoThongResponse.fromEntity(created));
     }
 
@@ -85,6 +110,9 @@ public class LaoDongPhoThongController {
         LaoDongPhoThong existing = laoDongPhoThongService.getById(maHoSo);
         currentUserHelper.requireCanEditPerson(existing.getNhanVien());
 
+        String oldStatus = existing.getTrangThai();
+        String oldOwnerId = existing.getNhanVien() != null ? existing.getNhanVien().getMaNhanVien() : null;
+
         if (user.isHr()) {
             User owner = new User();
             owner.setMaNhanVien(user.maNhanVien());
@@ -93,13 +121,63 @@ public class LaoDongPhoThongController {
             request.setNhanVien(existing.getNhanVien());
         }
         LaoDongPhoThong updated = laoDongPhoThongService.update(maHoSo, request);
+
+        String newStatus = updated.getTrangThai();
+        String newOwnerId = updated.getNhanVien() != null ? updated.getNhanVien().getMaNhanVien() : null;
+
+        if (newOwnerId != null && !newOwnerId.equals(oldOwnerId)) {
+            thongBaoService.notifyUser(
+                    newOwnerId,
+                    user.maNhanVien(),
+                    "ASSIGN",
+                    "Bạn được gán phụ trách công nhân",
+                    user.hoTen() + " đã chuyển công nhân " + updated.getHoTen() + " (#" + updated.getMaHoSo() + ") cho bạn phụ trách.",
+                    "/workers"
+            );
+        }
+
+        if (newStatus != null && !newStatus.equals(oldStatus)) {
+            if (user.isHr()) {
+                thongBaoService.notifyByRoles(
+                        List.of("ADMIN", "LEADER"),
+                        user.maNhanVien(),
+                        "STATUS",
+                        "Cập nhật trạng thái công nhân",
+                        user.hoTen() + " đã chuyển công nhân " + updated.getHoTen() + " (#" + updated.getMaHoSo() + ") sang \"" + newStatus + "\".",
+                        "/workers"
+                );
+            } else if (newOwnerId != null) {
+                thongBaoService.notifyUser(
+                        newOwnerId,
+                        user.maNhanVien(),
+                        "STATUS",
+                        "Trạng thái công nhân thay đổi",
+                        user.hoTen() + " đã chuyển công nhân " + updated.getHoTen() + " (#" + updated.getMaHoSo() + ") sang \"" + newStatus + "\".",
+                        "/workers"
+                );
+            }
+        }
+
         return ResponseEntity.ok(LaoDongPhoThongResponse.fromEntity(updated));
     }
 
     @DeleteMapping("/{maHoSo}")
     public ResponseEntity<Void> delete(@PathVariable String maHoSo) {
         currentUserHelper.requireAdmin();
+        AuthUserPrincipal actor = currentUserHelper.requireCurrentUser();
+        LaoDongPhoThong existing = laoDongPhoThongService.getById(maHoSo);
+        String ownerId = existing.getNhanVien() != null ? existing.getNhanVien().getMaNhanVien() : null;
         laoDongPhoThongService.delete(maHoSo);
+        if (ownerId != null) {
+            thongBaoService.notifyUser(
+                    ownerId,
+                    actor.maNhanVien(),
+                    "SYSTEM",
+                    "Hồ sơ công nhân đã bị xóa",
+                    actor.hoTen() + " đã xóa hồ sơ công nhân " + existing.getHoTen() + " (#" + maHoSo + ").",
+                    "/workers"
+            );
+        }
         return ResponseEntity.noContent().build();
     }
 
