@@ -192,6 +192,11 @@ const filtered = computed(() => {
 })
 const activeCount = computed(() => Object.values(applied.value).filter(Boolean).length)
 
+const stats = computed(() => [
+  { label: 'Hoạt động', value: filtered.value.filter((c) => c.status === 'active').length, icon: 'bi-check-circle', tone: 'green' },
+  { label: 'Ngừng', value: filtered.value.filter((c) => c.status === 'inactive').length, icon: 'bi-pause-circle', tone: 'slate' },
+])
+
 function apply() { applied.value = { ...draft } }
 function clear() { Object.assign(draft, empty()); apply() }
 
@@ -237,6 +242,16 @@ const columns = [
         </select>
       </div>
     </FilterPanel>
+
+    <div class="gt-stats">
+      <div v-for="s in stats" :key="s.label" class="gt-stat">
+        <span class="gt-stat-icon" :class="`tone-${s.tone}`"><i class="bi" :class="s.icon" /></span>
+        <div>
+          <div class="gt-stat-label">{{ s.label }}</div>
+          <div class="gt-stat-value">{{ s.value }}</div>
+        </div>
+      </div>
+    </div>
 
     <DataTableCard
       :rows="filtered"

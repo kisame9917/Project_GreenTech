@@ -14,6 +14,7 @@ const route = useRoute()
 const menuRef = ref(null)
 const openMenu = ref(null) // 'notif' | 'user' | null
 const showProfileModal = ref(false)
+const showSupportModal = ref(false)
 
 const notifications = ref([])
 const unreadCount = ref(0)
@@ -147,6 +148,7 @@ function onKeydown(e) {
   if (e.key === 'Escape') {
     openMenu.value = null
     showProfileModal.value = false
+    showSupportModal.value = false
   }
 }
 
@@ -174,6 +176,11 @@ function toggle(name) {
 function openProfile() {
   openMenu.value = null
   showProfileModal.value = true
+}
+
+function openSupport() {
+  openMenu.value = null
+  showSupportModal.value = true
 }
 
 const pageTitle = computed(() => route.matched.at(-1)?.props?.default?.title ?? '')
@@ -306,6 +313,9 @@ const pageTitle = computed(() => route.matched.at(-1)?.props?.default?.title ?? 
             <button type="button" class="gt-menu-item" role="menuitem" @click="openProfile">
               <i class="bi bi-person-circle" /> Hồ sơ cá nhân
             </button>
+            <button type="button" class="gt-menu-item" role="menuitem" @click="openSupport">
+              <i class="bi bi-headset" /> Liên hệ hỗ trợ
+            </button>
             <div class="gt-menu-sep" />
             <button type="button" class="gt-menu-item danger" role="menuitem" @click="handleLogout">
               <i class="bi bi-box-arrow-right" /> Đăng xuất
@@ -316,5 +326,175 @@ const pageTitle = computed(() => route.matched.at(-1)?.props?.default?.title ?? 
     </div>
 
     <ProfileModal :open="showProfileModal" @close="showProfileModal = false" />
+
+    <Teleport to="body">
+      <div
+        v-if="showSupportModal"
+        class="modal fade show d-block gt-support-backdrop"
+        tabindex="-1"
+        role="dialog"
+        aria-modal="true"
+        @click.self="showSupportModal = false"
+      >
+        <div class="modal-dialog modal-dialog-centered">
+          <div class="modal-content gt-support-modal border-0 shadow-lg">
+            <div class="modal-header border-0 pb-2">
+              <div class="d-flex align-items-center gap-2">
+                <span class="gt-support-badge">
+                  <i class="bi bi-headset" />
+                </span>
+                <div>
+                  <h5 class="modal-title fw-bold mb-0">Liên hệ hỗ trợ</h5>
+                  <div class="small text-muted">Hỗ trợ kỹ thuật &amp; vận hành hệ thống</div>
+                </div>
+              </div>
+              <button type="button" class="btn-close" aria-label="Đóng" @click="showSupportModal = false" />
+            </div>
+
+            <div class="modal-body pt-2">
+              <div class="gt-support-notice mb-3">
+                <i class="bi bi-info-circle-fill me-2" />
+                <span>Liên hệ hỗ trợ khi gặp sự cố hoặc thắc mắc liên quan đến hệ thống</span>
+              </div>
+
+              <div class="gt-support-list">
+                <div class="gt-support-item">
+                  <span class="gt-support-icon tone-green"><i class="bi bi-person-badge" /></span>
+                  <div>
+                    <div class="gt-support-label">Họ tên</div>
+                    <div class="gt-support-value">Nguyễn Như Thắng</div>
+                  </div>
+                </div>
+
+                <div class="gt-support-item">
+                  <span class="gt-support-icon tone-blue"><i class="bi bi-telephone" /></span>
+                  <div>
+                    <div class="gt-support-label">Số điện thoại</div>
+                    <a href="tel:0968526897" class="gt-support-value gt-support-link">0968526897</a>
+                  </div>
+                </div>
+
+                <div class="gt-support-item">
+                  <span class="gt-support-icon tone-amber"><i class="bi bi-envelope" /></span>
+                  <div>
+                    <div class="gt-support-label">Email</div>
+                    <a href="mailto:nhuthang510@gmail.com" class="gt-support-value gt-support-link">nhuthang510@gmail.com</a>
+                  </div>
+                </div>
+
+                <div class="gt-support-item">
+                  <span class="gt-support-icon tone-sky"><i class="bi bi-telegram" /></span>
+                  <div>
+                    <div class="gt-support-label">Telegram</div>
+                    <a
+                      href="https://t.me/kisame9917"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      class="gt-support-value gt-support-link"
+                    >
+                      https://t.me/kisame9917
+                    </a>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="modal-footer border-0 pt-0">
+              <button type="button" class="btn btn-success btn-sm px-3" @click="showSupportModal = false">Đóng</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </Teleport>
   </header>
 </template>
+
+<style scoped>
+.gt-support-backdrop {
+  background: rgba(15, 23, 42, 0.45);
+  backdrop-filter: blur(2px);
+}
+
+.gt-support-modal {
+  border-radius: 1rem;
+  overflow: hidden;
+}
+
+.gt-support-badge {
+  width: 38px;
+  height: 38px;
+  border-radius: 0.75rem;
+  background: var(--gt-brand-100, #dcfce7);
+  color: var(--gt-brand-700, #15803d);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.15rem;
+}
+
+.gt-support-notice {
+  display: flex;
+  align-items: flex-start;
+  padding: 0.7rem 0.9rem;
+  border-radius: 0.75rem;
+  background: #f0fdf4;
+  border: 1px solid #bbf7d0;
+  color: #166534;
+  font-size: 0.85rem;
+  font-weight: 500;
+}
+
+.gt-support-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+}
+
+.gt-support-item {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.6rem 0.8rem;
+  border-radius: 0.75rem;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+}
+
+.gt-support-icon {
+  width: 34px;
+  height: 34px;
+  border-radius: 0.6rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1rem;
+  flex-shrink: 0;
+}
+
+.gt-support-icon.tone-green { background: #dcfce7; color: #15803d; }
+.gt-support-icon.tone-blue { background: #dbeafe; color: #1d4ed8; }
+.gt-support-icon.tone-amber { background: #fef3c7; color: #b45309; }
+.gt-support-icon.tone-sky { background: #e0f2fe; color: #0284c7; }
+
+.gt-support-label {
+  font-size: 0.75rem;
+  color: #64748b;
+  line-height: 1.2;
+}
+
+.gt-support-value {
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: #0f172a;
+  word-break: break-word;
+}
+
+.gt-support-link {
+  color: #15803d;
+  text-decoration: none;
+}
+
+.gt-support-link:hover {
+  text-decoration: underline;
+}
+</style>
